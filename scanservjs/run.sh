@@ -4,7 +4,7 @@ set -euo pipefail
 CONFIG_PATH="/data/options.json"
 DELIMITER="${DELIMITER:-;}"
 APP_DIR="${APP_DIR:-}"
-RUNTIME_REVISION="2026-11-30-r34"
+RUNTIME_REVISION="2026-11-30-r35"
 DEVICE_CACHE_DIR="/data/scanservjs"
 BROTHER_DEB_CACHE_DIR="/data/brother-cache"
 
@@ -802,6 +802,73 @@ CUPS_SOCKET="/run/cups/cups.sock"
 
 write_cupsd_conf() {
   mkdir -p /etc/cups /run/cups /var/spool/cups /var/log/cups /var/cache/cups
+  if [[ -n "${FAX_PRINTER_PORT}" ]]; then
+    write_cupsd_conf_printer
+  else
+    write_cupsd_conf_local
+  fi
+  # cups-files.conf: Root darf Warteschlangen anlegen, keine Systemgruppe noetig.
+  if [[ -f /etc/cups/cups-files.conf ]]; then
+    sed -i -E 's/^#?[[:space:]]*SystemGroup.*/SystemGroup root lpadmin/' /etc/cups/cups-files.conf
+  fi
+}
+
+# Mit fax_printer_enable: zusaetzlich TCP-Port fuer die Warteschlange HA-Fax.
+# Zugriff nur aus lokalen Netzen (@LOCAL), BRFAX und alle Verwaltungsaktionen
+# nur ueber den Unix-Socket (localhost). Bekanntgabe per mDNS macht fax-mdns.py.
+write_cupsd_conf_printer() {
+  cat > /etc/cups/cupsd.conf <<CUPSCONF
+# Addon scanservjs: Unix-Socket + Netzwerkdrucker HA-Fax (nur LAN).
+Listen ${CUPS_SOCKET}
+Port ${FAX_PRINTER_PORT}
+ServerAlias *
+DefaultEncryption Never
+Browsing Off
+BrowseLocalProtocols none
+DefaultAuthType None
+WebInterface No
+LogLevel warn
+MaxLogSize 1m
+PreserveJobHistory 50
+PreserveJobFiles No
+MaxJobs 100
+MaxJobsPerUser 20
+<Location />
+  Order allow,deny
+  Allow localhost
+  Allow @LOCAL
+</Location>
+<Location /printers/${FAX_QUEUE}>
+  Order allow,deny
+  Allow localhost
+</Location>
+<Location /admin>
+  Order allow,deny
+  Allow localhost
+</Location>
+<Location /admin/conf>
+  Order allow,deny
+  Allow localhost
+</Location>
+<Policy default>
+  <Limit CUPS-Add-Modify-Printer CUPS-Delete-Printer CUPS-Add-Modify-Class CUPS-Delete-Class CUPS-Set-Default CUPS-Get-Devices CUPS-Get-PPDs CUPS-Get-PPD Pause-Printer Resume-Printer Enable-Printer Disable-Printer Pause-Printer-After-Current-Job Hold-New-Jobs Release-Held-New-Jobs Deactivate-Printer Activate-Printer Restart-Printer Shutdown-Printer Startup-Printer Promote-Job Schedule-Job-After Cancel-Jobs CUPS-Accept-Jobs CUPS-Reject-Jobs CUPS-Move-Job Purge-Jobs Set-Printer-Attributes>
+    Order deny,allow
+    Deny all
+    Allow localhost
+  </Limit>
+  <Limit Cancel-Job Hold-Job Release-Job Restart-Job Set-Job-Attributes Cancel-My-Jobs Close-Job CUPS-Authenticate-Job>
+    Order deny,allow
+    Deny all
+    Allow localhost
+  </Limit>
+  <Limit All>
+    Order deny,allow
+  </Limit>
+</Policy>
+CUPSCONF
+}
+
+write_cupsd_conf_local() {
   cat > /etc/cups/cupsd.conf <<CUPSCONF
 # Addon scanservjs: nur Unix-Socket, kein Netzwerk-Port, kein Browsing.
 Listen ${CUPS_SOCKET}
@@ -827,10 +894,6 @@ PreserveJobFiles No
   </Limit>
 </Policy>
 CUPSCONF
-  # cups-files.conf: Root darf Warteschlangen anlegen, keine Systemgruppe noetig.
-  if [[ -f /etc/cups/cups-files.conf ]]; then
-    sed -i -E 's/^#?[[:space:]]*SystemGroup.*/SystemGroup root lpadmin/' /etc/cups/cups-files.conf
-  fi
 }
 
 cupsd_running() {
@@ -853,7 +916,11 @@ start_cupsd() {
   local _try
   for _try in 1 2 3 4 5 6 7 8 9 10; do
     if lpstat -r >/dev/null 2>&1; then
-      log "CUPS laeuft (Socket ${CUPS_SOCKET}, kein Netzwerk-Port)"
+      if [[ -n "${FAX_PRINTER_PORT}" ]]; then
+        log "CUPS laeuft (Socket ${CUPS_SOCKET}, Netzwerkdrucker auf Port ${FAX_PRINTER_PORT}, nur LAN)"
+      else
+        log "CUPS laeuft (Socket ${CUPS_SOCKET}, kein Netzwerk-Port)"
+      fi
       return 0
     fi
     sleep 0.5
@@ -949,6 +1016,9 @@ setup_fax() {
   install_fax_driver "$url" "$sha" || return 1
   start_cupsd || return 1
   configure_fax_queue "$uri" || return 1
+  # BRFAX ist nie im Netz freigegeben (CUPS lehnt fremde Auftraege an nicht
+  # freigegebene Warteschlangen ab), auch wenn HA-Fax aktiv ist.
+  lpadmin -p "${FAX_QUEUE}" -o printer-is-shared=false || true
   log "Fax-Warteschlange ${FAX_QUEUE} -> ${uri}"
   log_cmd_output_timeout "lpstat -p ${FAX_QUEUE} -v ${FAX_QUEUE}" 5 lpstat -p "${FAX_QUEUE}" -v "${FAX_QUEUE}"
 }
@@ -960,6 +1030,53 @@ inject_fax_link() {
   [[ -f "$index" ]] || return 0
   grep -q 'addon-fax-link' "$index" && return 0
   sed -i 's|</body>|<a id="addon-fax-link" href="./fax/" style="position:fixed;right:16px;bottom:16px;z-index:9999;padding:8px 14px;border-radius:20px;background:#1976d2;color:#fff;font:14px system-ui,sans-serif;text-decoration:none;box-shadow:0 2px 6px rgba(0,0,0,.3)">Fax</a></body>|' "$index"
+}
+
+# --- Fax-Drucker HA-Fax (Option fax_printer_enable) ----------------------------
+# Netzwerkdrucker im LAN (IPP Everywhere/AirPrint). Die Warteschlange sendet
+# nicht selbst: das Backend faxinbox legt den Auftrag als PDF fuer das
+# Fax-Modul ab (Nummer im Titel -> senden, sonst Wartebereich).
+FAX_PRINTER_QUEUE="HA-Fax"
+FAX_PRINTER_PORT=""
+FAX_MDNS_PID=""
+
+# Prueft, ob der Port frei ist, und setzt FAX_PRINTER_PORT (vor start_cupsd).
+prepare_fax_printer() {
+  local port
+  port="$(opt '.fax_printer_port // 631')"
+  if [[ ! "$port" =~ ^[0-9]+$ ]] || (( port < 1 || port > 65535 )); then
+    err "fax_printer_port '${port}' ungueltig - Fax-Drucker nicht aktiv"
+    return 1
+  fi
+  if ss -Hltn "sport = :${port}" 2>/dev/null | grep -q .; then
+    err "Port ${port} ist schon belegt (anderer CUPS?) - Fax-Drucker nicht aktiv. Anderen fax_printer_port waehlen."
+    return 1
+  fi
+  FAX_PRINTER_PORT="$port"
+}
+
+setup_fax_printer() {
+  install -m 0700 /opt/scanservjs-fax/faxinbox /usr/lib/cups/backend/faxinbox || { err "Backend faxinbox nicht installiert"; return 1; }
+  mkdir -p "${FAX_DATA_DIR}/printin" "${FAX_DATA_DIR}/waiting"
+  # Uebergabedateien eines abgebrochenen Laufs verwerfen.
+  rm -f "${FAX_DATA_DIR}/printin/".*.part 2>/dev/null || true
+  # Neu gestartetes cupsd kennt das Backend erst nach dem Kopieren: Warteschlange danach anlegen.
+  if ! lpadmin -p "${FAX_PRINTER_QUEUE}" -v "faxinbox:/" -P /opt/scanservjs-fax/ha-fax.ppd -E \
+      -D "Fax ueber Brother - Nummer im Dokumentnamen, z. B. Fax 0521 123456 Rechnung" -L "Home Assistant" \
+      -o printer-is-shared=true -o printer-error-policy=abort-job; then
+    err "Warteschlange ${FAX_PRINTER_QUEUE} nicht angelegt"
+    return 1
+  fi
+  log "Fax-Drucker ${FAX_PRINTER_QUEUE} bereit: ipp://<HA-IP>:${FAX_PRINTER_PORT}/printers/${FAX_PRINTER_QUEUE}"
+}
+
+start_fax_mdns() {
+  local ip="$1" host_ip
+  host_ip="$(opt '.fax_printer_host_ip // ""')"
+  export FAX_MDNS_PORT="${FAX_PRINTER_PORT}" FAX_MDNS_QUEUE="${FAX_PRINTER_QUEUE}" FAX_MDNS_HOST_IP="${host_ip}" FAX_MDNS_ROUTE_TO="${ip}"
+  python3 /opt/scanservjs-fax/fax-mdns.py &
+  FAX_MDNS_PID=$!
+  log "Fax-Drucker per mDNS bekanntgegeben (PID ${FAX_MDNS_PID})"
 }
 
 # --- Fax empfangen (Option fax_receive_enable) --------------------------------
@@ -1070,7 +1187,11 @@ main() {
   log "Einzelblatt-Pipelines (je Seite ein Paperless-Dokument): ${SCANSERVJS_SINGLE_SHEET_PIPELINES}"
   FAX_ENABLE="$(opt 'if .fax_enable == null then false else .fax_enable end')"
   FAX_RX_ENABLE="$(opt 'if .fax_receive_enable == null then false else .fax_receive_enable end')"
-  export FAX_ENABLE FAX_RX_ENABLE FAX_DATA_DIR FAX_QUEUE
+  FAX_PRINTER_ENABLE="$(opt 'if .fax_printer_enable == null then false else .fax_printer_enable end')"
+  FAX_PRINT_WAIT_HOURS="$(opt '.fax_printer_wait_hours // 24')"
+  # Addon-Slug fuer den Link in HA-Benachrichtigungen (Hostname 1234abcd-scanservjs).
+  FAX_ADDON_SLUG="$(hostname 2>/dev/null | sed 's/-/_/')"
+  export FAX_ENABLE FAX_RX_ENABLE FAX_PRINTER_ENABLE FAX_PRINT_WAIT_HOURS FAX_ADDON_SLUG FAX_DATA_DIR FAX_QUEUE
 
   # Schnelle Brother-Erkennung: nur wenn ausschliesslich der Brother genutzt
   # wird (kein AirScan/saned/generische IP, keine fremden Eintraege in devices).
@@ -1228,10 +1349,25 @@ main() {
 
   if [[ "${FAX_ENABLE}" == "true" ]]; then
     log "Fax senden aktiviert"
+    if [[ "${FAX_PRINTER_ENABLE}" == "true" ]]; then
+      prepare_fax_printer || FAX_PRINTER_ENABLE="false"
+    fi
     if ! setup_fax "$(opt '.brother_scanner_ip // ""')"; then
       err "Fax-Einrichtung fehlgeschlagen - Fax-Seite zeigt den Fehler, scanservjs startet trotzdem"
+      FAX_PRINTER_ENABLE="false"
     fi
+    if [[ "${FAX_PRINTER_ENABLE}" == "true" ]]; then
+      if setup_fax_printer; then
+        start_fax_mdns "$(opt '.brother_scanner_ip // ""')"
+      else
+        FAX_PRINTER_ENABLE="false"
+      fi
+    fi
+  elif [[ "${FAX_PRINTER_ENABLE}" == "true" ]]; then
+    err "fax_printer_enable braucht fax_enable - Fax-Drucker nicht aktiv"
+    FAX_PRINTER_ENABLE="false"
   fi
+  export FAX_PRINTER_ENABLE
   if [[ "${FAX_RX_ENABLE}" == "true" ]]; then
     log "Fax empfangen aktiviert"
     start_fax_receiver "$(opt '.brother_scanner_ip // ""')" || true
@@ -1246,20 +1382,23 @@ main() {
   fi
   cd "${app_dir}"
   log "Starte scanservjs"
-  if [[ -z "${FAX_RX_PID}" ]]; then
+  local helpers=()
+  [[ -n "${FAX_RX_PID}" ]] && helpers+=("${FAX_RX_PID}")
+  [[ -n "${FAX_MDNS_PID}" ]] && helpers+=("${FAX_MDNS_PID}")
+  if (( ${#helpers[@]} == 0 )); then
     exec node ./server/server.js
   fi
-  # Mit Fax-Empfang bleibt run.sh PID 1: SIGTERM geht an scanservjs und an den
-  # Empfaenger, der sich dann am Geraet abmeldet (DURATION=0).
+  # Mit Hintergrund-Diensten bleibt run.sh PID 1: SIGTERM geht an scanservjs und
+  # an die Dienste (Fax-Empfaenger meldet sich ab, mDNS zieht die Bekanntgabe zurueck).
   local node_pid rc=0
   node ./server/server.js &
   node_pid=$!
-  trap 'kill -TERM "${node_pid}" "${FAX_RX_PID}" 2>/dev/null' TERM INT
+  trap 'kill -TERM "${node_pid}" "${helpers[@]}" 2>/dev/null' TERM INT
   while kill -0 "${node_pid}" 2>/dev/null; do
     wait "${node_pid}" || rc=$?
   done
-  kill -TERM "${FAX_RX_PID}" 2>/dev/null || true
-  wait "${FAX_RX_PID}" 2>/dev/null || true
+  kill -TERM "${helpers[@]}" 2>/dev/null || true
+  wait "${helpers[@]}" 2>/dev/null || true
   return "${rc}"
 }
 

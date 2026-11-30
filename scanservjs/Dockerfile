@@ -10,7 +10,7 @@ ENV CUPS_SERVER=/run/cups/cups.sock
 ARG BASHIO_VERSION=v0.16.2
 
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold jq curl ca-certificates libusb-0.1-4 sane-airscan iproute2 imagemagick libtiff-tools nodejs npm cups cups-daemon cups-client cups-bsd cups-filters \
+    && apt-get install -y --no-install-recommends -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold jq curl ca-certificates libusb-0.1-4 sane-airscan iproute2 imagemagick libtiff-tools nodejs npm cups cups-daemon cups-client cups-bsd cups-filters python3-zeroconf \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/* \
     && if [ -f /etc/ImageMagick-6/policy.xml ]; then \
