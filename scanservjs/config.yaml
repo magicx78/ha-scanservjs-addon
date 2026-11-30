@@ -1,5 +1,5 @@
 ﻿name: "scanservjs Scan Server"
-version: "1.3.2"
+version: "1.4.0"
 slug: "scanservjs"
 description: "scanservjs Web-UI fuer Scanner (SANE) - optional mit Brother brscan4 Auto-Install und MFC-L2700DW Netzwerk-Registrierung."
 url: "https://github.com/magicx78/ha-scanservjs-addon"
@@ -46,6 +46,7 @@ options:
   generic_scanner_ip: ""
   device_cache: true
   output_dir: "/share/scanservjs/output"
+  single_sheet_pipelines: true
 
   brother_enable: false
   brother_accept_eula: false
@@ -89,6 +90,7 @@ schema:
   generic_scanner_ip: str?
   device_cache: bool?
   output_dir: str?
+  single_sheet_pipelines: bool?
 
   brother_enable: bool?
   brother_accept_eula: bool?

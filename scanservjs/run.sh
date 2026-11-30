@@ -4,7 +4,7 @@ set -euo pipefail
 CONFIG_PATH="/data/options.json"
 DELIMITER="${DELIMITER:-;}"
 APP_DIR="${APP_DIR:-}"
-RUNTIME_REVISION="2026-11-30-r31"
+RUNTIME_REVISION="2026-11-30-r32"
 DEVICE_CACHE_DIR="/data/scanservjs"
 BROTHER_DEB_CACHE_DIR="/data/brother-cache"
 
@@ -847,6 +847,9 @@ main() {
   local device_cache output_dir_opt
   device_cache="$(opt 'if .device_cache == null then true else .device_cache end')"
   output_dir_opt="$(opt '.output_dir // ""')"
+  SCANSERVJS_SINGLE_SHEET_PIPELINES="$(opt 'if .single_sheet_pipelines == null then true else .single_sheet_pipelines end')"
+  export SCANSERVJS_SINGLE_SHEET_PIPELINES
+  log "Einzelblatt-Pipelines (je Seite ein Paperless-Dokument): ${SCANSERVJS_SINGLE_SHEET_PIPELINES}"
 
   # Schnelle Brother-Erkennung: nur wenn ausschliesslich der Brother genutzt
   # wird (kein AirScan/saned/generische IP, keine fremden Eintraege in devices).
