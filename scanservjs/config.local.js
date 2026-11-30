@@ -251,10 +251,10 @@ module.exports = {
       config.pipelines.push(...SINGLE_SHEET_PIPELINES);
     }
 
-    // Addon: Fax senden (Option fax_enable). server.js laedt diese Datei vor dem
+    // Addon: Fax senden/empfangen (Optionen fax_enable, fax_receive_enable). server.js laedt diese Datei vor dem
     // Aufbau der Express-App; die Fax-Routen werden deshalb direkt vor
     // app.listen() angehaengt.
-    if (process.env.FAX_ENABLE === 'true') {
+    if (process.env.FAX_ENABLE === 'true' || process.env.FAX_RX_ENABLE === 'true') {
       registerFaxRoutes(config);
     }
 

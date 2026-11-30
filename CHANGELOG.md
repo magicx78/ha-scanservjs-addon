@@ -1,5 +1,11 @@
 # Changelog
 
+## [scanservjs 1.6.0] - 2026-11-30
+
+### Added
+- **Fax empfangen ueber den Brother-MFC:** Neue Option `fax_receive_enable` (Standard aus), dazu `fax_receive_name` (Standard `HA-Fax`) und `fax_receive_host_ip` (optional). Eigene Umsetzung des Brother-Protokolls „PC-Fax Receive“ (`/opt/scanservjs-fax/pcfax-rx.py`, nur Python-Standardbibliothek): SNMP-Anmeldung alle 10 s (beim Beenden Abmeldung), Benachrichtigung ueber UDP 54926, Abholung per Class-2 ueber TCP 54923, Umwandlung mit fax2tiff/tiffcp/tiff2pdf und atomare Ablage als `fax_empfangen_<Zeit>_<Absender>.pdf` in `copy_scans_to`. Zeitlimits fuer jeden Schritt und die ganze Sitzung, begrenzte Neustarts. Fehlerhafte Uebertragungen landen nie in `copy_scans_to`, sondern als Rohdaten in `/data/fax/failed`. Die Fax-Seite zeigt Empfangsstatus und die letzten empfangenen Faxe.
+- Die Empfangsart am Geraet wird vom Addon nicht geaendert.
+
 ## [scanservjs 1.5.0] - 2026-11-30
 
 ### Added

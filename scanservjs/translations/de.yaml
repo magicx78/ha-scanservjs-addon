@@ -131,3 +131,12 @@ configuration:
   fax_driver_sha256:
     name: Fax-Treiber SHA256 (optional)
     description: "Pruefsumme fuer eine eigene fax_driver_url."
+  fax_receive_enable:
+    name: Fax empfangen
+    description: "Meldet das Addon am Brother als PC-Fax-Empfaenger an und legt empfangene Faxe als PDF nach copy_scans_to (fax_empfangen_<Zeit>_<Absender>.pdf). Braucht brother_scanner_ip. Am Geraet einmal Speicherempfang 'PC-Fax-Empfang' mit diesem Namen einstellen. Standard: aus."
+  fax_receive_name:
+    name: Fax-Empfang Name
+    description: "Name, unter dem das Addon am Geraet als PC erscheint (1-15 Zeichen A-Z, 0-9, _ -). Standard: HA-Fax."
+  fax_receive_host_ip:
+    name: Fax-Empfang eigene IP (optional)
+    description: "Leer = automatisch. Nur setzen, wenn das Geraet den HA-Rechner unter einer anderen IP erreicht."

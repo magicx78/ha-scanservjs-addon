@@ -131,3 +131,12 @@ configuration:
   fax_driver_sha256:
     name: Fax driver SHA256 (optional)
     description: "Checksum for a custom fax_driver_url."
+  fax_receive_enable:
+    name: Receive faxes
+    description: "Registers the add-on on the Brother as PC-Fax receiver and puts received faxes as PDF into copy_scans_to (fax_empfangen_<time>_<sender>.pdf). Needs brother_scanner_ip. Set Memory Receive 'PC-Fax Receive' with this name once on the device. Default: off."
+  fax_receive_name:
+    name: Fax receive name
+    description: "Name shown on the device as PC (1-15 characters A-Z, 0-9, _ -). Default: HA-Fax."
+  fax_receive_host_ip:
+    name: Fax receive own IP (optional)
+    description: "Empty = automatic. Only set if the device reaches the HA host under a different IP."
