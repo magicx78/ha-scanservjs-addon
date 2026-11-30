@@ -1,5 +1,10 @@
 # Changelog
 
+## [scanservjs 1.3.1] - 2026-11-30
+
+### Fixed
+- **Image-Build auf Home Assistant schlug fehl:** `apt-get install` aktualisiert ImageMagick aus dem Basis-Image und blieb an der Rueckfrage zur geaenderten `policy.xml` haengen (dpkg exit 1). Jetzt mit `--force-confdef --force-confold`; die vorhandene `policy.xml` bleibt und wird wie bisher angepasst.
+
 ## [scanservjs 1.3.0] - 2026-11-30
 
 ### Fixed
