@@ -1,0 +1,98 @@
+/* IoT OWL – Bewegung (optional). Nur transform und opacity werden animiert.
+   Aus bei: prefers-reduced-motion: reduce  ODER  Klasse .owl-no-motion an <html>/<body>/Vorfahre.
+   Ganz ohne diese Datei funktioniert alles – sie ist reine Zugabe. */
+
+/* ---------------------------------------------------------------- Blobs
+   <div class="owl-blobs" aria-hidden="true"><i class="owl-blob b1"></i><i class="owl-blob b2"></i><i class="owl-blob b3"></i></div>
+   Der Elternblock braucht position: relative (oder .owl-blobs--page für die ganze Seite). */
+.owl-blobs {
+  position: absolute; inset: 0; z-index: 0;
+  overflow: hidden; pointer-events: none;
+}
+.owl-blobs--page { position: fixed; z-index: -1; }
+.owl-blob {
+  position: absolute; border-radius: 50%;
+  filter: blur(80px); opacity: .15;
+  pointer-events: none;
+  will-change: transform;
+  animation: owl-drift var(--dur-blob-cycle) ease-in-out infinite;
+}
+.owl-blob.b1 { width: 600px; height: 600px; background: var(--acid); top: -200px; left: -200px; }
+.owl-blob.b2 { width: 400px; height: 400px; background: var(--pink); bottom: -100px; right: -100px; animation-delay: -7s; }
+.owl-blob.b3 { width: 300px; height: 300px; background: var(--teal); top: 40%; left: 60%; animation-delay: -13s; }
+@media (max-width: 600px) {
+  .owl-blob { filter: blur(60px); }
+  .owl-blob.b1 { width: 360px; height: 360px; }
+  .owl-blob.b2 { width: 260px; height: 260px; }
+  .owl-blob.b3 { width: 200px; height: 200px; }
+}
+@keyframes owl-drift {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+  33%      { transform: translate3d(40px, -30px, 0) scale(1.05); }
+  66%      { transform: translate3d(-20px, 40px, 0) scale(.95); }
+}
+
+/* ---------------------------------------------------------------- Reveal beim Scrollen
+   Inhalte sind ohne JS immer sichtbar: versteckt wird nur, wenn js/owl-motion.js
+   die Klasse .owl-js gesetzt hat. */
+.owl-js .owl-reveal {
+  opacity: 0; transform: translateY(28px);
+  transition: opacity var(--dur-slow) var(--ease), transform var(--dur-slow) var(--ease);
+}
+.owl-js .owl-reveal.in-view { opacity: 1; transform: none; }
+
+/* Einblenden beim Laden (ohne JS), z. B. Hero-Elemente: .owl-fade-up + optional .d1…d4 */
+.owl-fade-up { animation: owl-fade-up .8s var(--ease) both; }
+.owl-fade-up.d1 { animation-delay: .15s; }
+.owl-fade-up.d2 { animation-delay: .3s; }
+.owl-fade-up.d3 { animation-delay: .45s; }
+.owl-fade-up.d4 { animation-delay: .6s; }
+@keyframes owl-fade-up { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: none; } }
+
+/* ---------------------------------------------------------------- Blinken (Status-Punkte, Logo) */
+.owl-blink { animation: owl-blink var(--dur-blink-cycle) infinite; }
+.owl-blink.d1 { animation-delay: .5s; }
+.owl-blink.d2 { animation-delay: 1s; }
+@keyframes owl-blink { 0%, 100% { opacity: 1; } 50% { opacity: .2; } }
+
+/* ---------------------------------------------------------------- Glow
+   Leuchtschein als Pseudo-Element; animiert wird nur dessen opacity. */
+.owl-glow, .owl-glow-pink, .owl-glow-teal { position: relative; isolation: isolate; }
+.owl-glow::after, .owl-glow-pink::after, .owl-glow-teal::after {
+  content: ''; position: absolute; inset: 0; z-index: -1; border-radius: inherit;
+  box-shadow: var(--shadow-glow-acid);
+  opacity: 0; pointer-events: none;
+  transition: opacity var(--dur-base) var(--ease);
+}
+.owl-glow-pink::after { box-shadow: var(--shadow-glow-pink); }
+.owl-glow-teal::after { box-shadow: var(--shadow-glow-teal); }
+:is(.owl-glow, .owl-glow-pink, .owl-glow-teal):is(:hover, :focus-visible, .is-on)::after { opacity: 1; }
+/* Text-Glow (statisch) für große Überschriften/Werte */
+.owl-text-glow { text-shadow: 0 0 18px rgba(170,255,0,.45); }
+
+/* ---------------------------------------------------------------- Anheben bei Hover */
+.owl-lift { transition: transform var(--dur-base) var(--ease); }
+.owl-lift:hover { transform: translateY(-3px); }
+.btn-primary, .btn-ghost, .btn-danger { transition-property: background-color, color, border-color, transform; }
+.btn-primary:hover, .btn-ghost:hover, .btn-danger:hover { transform: translateY(-2px); }
+
+/* ---------------------------------------------------------------- Toast einblenden */
+.owl-toast { animation: owl-toast-in var(--dur-base) var(--ease) both; }
+@keyframes owl-toast-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+
+/* ---------------------------------------------------------------- Abschalten */
+.owl-no-motion *, .owl-no-motion *::before, .owl-no-motion *::after,
+.owl-no-motion.owl-reveal, .owl-no-motion.owl-blob {
+  animation: none !important;
+  transition: none !important;
+}
+.owl-no-motion .owl-reveal { opacity: 1; transform: none; }
+.owl-no-motion :is(.owl-lift, .btn-primary, .btn-ghost, .btn-danger):hover { transform: none; }
+/* .owl-plain (Design ganz aus) blendet auch die Blobs aus */
+.owl-plain .owl-blobs { display: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+  .owl-js .owl-reveal { opacity: 1; transform: none; }
+  :is(.owl-lift, .btn-primary, .btn-ghost, .btn-danger):hover { transform: none; }
+}

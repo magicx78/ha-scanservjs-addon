@@ -4,7 +4,7 @@ set -euo pipefail
 CONFIG_PATH="/data/options.json"
 DELIMITER="${DELIMITER:-;}"
 APP_DIR="${APP_DIR:-}"
-RUNTIME_REVISION="2026-11-30-r36"
+RUNTIME_REVISION="2026-11-30-r37"
 DEVICE_CACHE_DIR="/data/scanservjs"
 BROTHER_DEB_CACHE_DIR="/data/brother-cache"
 
@@ -1024,12 +1024,22 @@ setup_fax() {
 }
 
 inject_fax_link() {
-  # Link "Fax" in der scanservjs-Oberflaeche (nur im Container, bei jedem Start neu).
+  # Knopf "Fax" in der scanservjs-Oberflaeche (nur im Container, bei jedem Start neu).
+  # Das Aussehen ohne Owl-Theme steht in html:not(.owl-js) (wie bis 1.7.0); mit Owl-Theme
+  # greifen die Klassen der Marken-Vorlage. Die toastr-Meldungen unten rechts rutschen
+  # ueber den Knopf, damit er immer sichtbar und klickbar bleibt.
   local app_dir="$1" index
   index="${app_dir}/client/index.html"
   [[ -f "$index" ]] || return 0
-  grep -q 'addon-fax-link' "$index" && return 0
-  sed -i 's|</body>|<a id="addon-fax-link" href="./fax/" style="position:fixed;right:16px;bottom:16px;z-index:9999;padding:8px 14px;border-radius:20px;background:#1976d2;color:#fff;font:14px system-ui,sans-serif;text-decoration:none;box-shadow:0 2px 6px rgba(0,0,0,.3)">Fax</a></body>|' "$index"
+  remove_fax_link "${app_dir}"
+  local style='<style id="addon-fax-style">#addon-fax-link{position:fixed;right:16px;bottom:16px;z-index:9999}html:not(.owl-js) #addon-fax-link{padding:8px 14px;border-radius:20px;background:#1976d2;color:#fff;font:14px system-ui,sans-serif;text-decoration:none;box-shadow:0 2px 6px rgba(0,0,0,.3)}.toast-container.toast-bottom-right{bottom:68px}</style>'
+  sed -i "s|</body>|${style}<a id=\"addon-fax-link\" class=\"btn-primary btn-sm owl-glow\" href=\"./fax/\">Fax</a></body>|" "$index"
+}
+
+remove_fax_link() {
+  local index="$1/client/index.html"
+  [[ -f "$index" ]] || return 0
+  sed -i -e 's|<style id="addon-fax-style">[^<]*</style>||' -e 's|<a id="addon-fax-link"[^>]*>Fax</a>||' "$index"
 }
 
 # --- Oberflaechen-Theme (Option ui_theme) ------------------------------------
@@ -1052,12 +1062,17 @@ apply_ui_theme() {
     return 0
   fi
   cp -r /opt/scanservjs-theme "${app_dir}/client/theme"
-  local still='<script data-addon-owl-theme>try{if(localStorage.getItem("owl-still")==="1")document.documentElement.classList.add("owl-still")}catch(e){}</script>'
+  # Marken-Vorlage (theme/owl-brand, unveraenderte Kopie) + Addon-Anpassungen (theme/addon).
+  # owl-motion.js ohne defer im <head>: setzt .owl-js und merkt "Animationen aus" (owl-no-motion).
+  local m='data-addon-owl-theme'
   if [[ -f "$index" ]]; then
-    sed -i "s|</head>|<link data-addon-owl-theme rel=\"preload\" href=\"./theme/fonts/barlow-latin-400.woff2\" as=\"font\" type=\"font/woff2\" crossorigin>\n<link data-addon-owl-theme rel=\"stylesheet\" href=\"./theme/owl-fonts.css\">\n<link data-addon-owl-theme rel=\"stylesheet\" href=\"./theme/owl-app.css\">\n${still}\n</head>|" "$index"
+    local b='./theme/owl-brand'
+    sed -i "s|</head>|\\n<link $m rel=\"preload\" href=\"$b/fonts/barlow-latin-400.woff2\" as=\"font\" type=\"font/woff2\" crossorigin>\n<link $m rel=\"stylesheet\" href=\"$b/fonts/fonts.css\">\n<link $m rel=\"stylesheet\" href=\"$b/tokens/owl-tokens.css\">\n<link $m rel=\"stylesheet\" href=\"$b/css/owl-components.css\">\n<link $m rel=\"stylesheet\" href=\"$b/css/owl-motion.css\">\n<link $m rel=\"stylesheet\" href=\"./theme/addon/owl-app.css\">\n<script $m src=\"$b/js/owl-motion.js\"></script>\n</head>|" "$index"
+    sed -i "s|</body>|\\n<div $m class=\"owl-grid-bg\" aria-hidden=\"true\"></div><div $m class=\"owl-blobs owl-blobs--page\" aria-hidden=\"true\"><i class=\"owl-blob b1\"></i><i class=\"owl-blob b2\"></i><i class=\"owl-blob b3\"></i></div>\n</body>|" "$index"
   fi
   if [[ -f "$fax" ]]; then
-    sed -i "s|</head>|<link data-addon-owl-theme rel=\"preload\" href=\"../theme/fonts/jetbrains-mono-latin-variable.woff2\" as=\"font\" type=\"font/woff2\" crossorigin>\n<link data-addon-owl-theme rel=\"stylesheet\" href=\"../theme/owl-fonts.css\">\n<link data-addon-owl-theme rel=\"stylesheet\" href=\"../theme/owl-fax.css\">\n</head>|" "$fax"
+    local b='../theme/owl-brand'
+    sed -i "s|</head>|\\n<link $m rel=\"preload\" href=\"$b/fonts/jetbrains-mono-latin-variable.woff2\" as=\"font\" type=\"font/woff2\" crossorigin>\n<link $m rel=\"stylesheet\" href=\"$b/fonts/fonts.css\">\n<link $m rel=\"stylesheet\" href=\"$b/tokens/owl-tokens.css\">\n<link $m rel=\"stylesheet\" href=\"$b/css/owl-base.css\">\n<link $m rel=\"stylesheet\" href=\"$b/css/owl-components.css\">\n<link $m rel=\"stylesheet\" href=\"$b/css/owl-motion.css\">\n<link $m rel=\"stylesheet\" href=\"../theme/addon/owl-fax.css\">\n<script $m src=\"$b/js/owl-motion.js\"></script>\n</head>|" "$fax"
   fi
   log "UI-Theme: owl"
 }
@@ -1408,7 +1423,7 @@ main() {
     cp -f /opt/scanservjs-fax/index.html "${app_dir}/client/fax/index.html"
   else
     rm -rf "${app_dir}/client/fax"
-    [[ -f "${app_dir}/client/index.html" ]] && sed -i 's|<a id="addon-fax-link"[^>]*>Fax</a>||' "${app_dir}/client/index.html"
+    remove_fax_link "${app_dir}"
   fi
   apply_ui_theme "${app_dir}" "$(opt '.ui_theme // "owl"')"
   cd "${app_dir}"

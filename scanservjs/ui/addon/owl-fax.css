@@ -1,0 +1,55 @@
+/* Fax-Seite im IoT-OWL-Design (Option ui_theme: owl).
+   Farben, Schriften, Buttons, Karten, Felder, Tabellen, Status-Punkte, Blobs und
+   Bewegung kommen aus der Marken-Vorlage (../owl-brand, siehe VERSION).
+   Hier stehen nur die Anpassungen an das eingebaute Stylesheet der Fax-Seite. */
+
+/* Eingebaute Variablen der Seite auf die Marken-Tokens legen */
+:root {
+  --fg: var(--text); --card: var(--surface); --line: var(--border);
+  --accent: var(--acid); --err: var(--pink); --ok: var(--acid);
+}
+[hidden] { display: none !important; }
+body { background: var(--bg); font-size: 15px; counter-reset: owl-section; }
+
+/* Kopfleiste: Zurueck, Logo, Status-Punkte, Schalter "Animationen aus" */
+header.owl-nav { justify-content: flex-start; padding: 10px 24px; gap: 12px 24px; backdrop-filter: blur(16px); }
+header .btn-ghost { margin: 0; }
+.owl-logo { font-size: 15px; margin: 0; }
+.owl-status { display: flex; gap: 18px; align-items: center; margin-left: auto; }
+.owl-status .status-item { text-transform: uppercase; }
+.owl-motion-toggle { margin: 0; }
+.owl-motion-toggle[aria-pressed="true"] { border-color: var(--acid); color: var(--acid); }
+
+/* Inhalt */
+main { max-width: 900px; padding: 32px 24px 64px; gap: 20px; }
+section.owl-card { min-width: 0; border-radius: var(--radius-card); backdrop-filter: blur(8px); }
+
+/* Abschnittskopf "01 · Name": Nummer zaehlt nur sichtbare Abschnitte */
+section:not([hidden]) { counter-increment: owl-section; }
+h2.section-label .num::before { content: counter(owl-section, decimal-leading-zero); }
+h2.section-label .num::after { content: " \00B7"; color: var(--acid); }
+
+/* Formular: eingebaute Labels/Felder auf die Marken-Bausteine abstimmen */
+.owl-label { display: block; margin: 16px 0 6px; font-weight: 400; }
+/* eingebautes "select, input[type=text]" ist spezifischer als .owl-input */
+:is(select, input).owl-input { background: var(--surface); border-radius: var(--radius-field); padding: 10px 14px; font: 400 var(--fs-mono)/1.4 var(--font-mono); }
+.owl-input::placeholder { color: var(--muted); opacity: 1; }
+select.owl-input option { background: var(--bg); }
+.row { gap: 4px 24px; }
+.row > .owl-check { font-weight: 400; }
+.muted { color: var(--muted); }
+#send { margin-top: 20px; }
+.job .actions .owl-input { flex: 1 1 200px; width: auto; }
+.job .actions button { margin-top: 6px; }
+.job strong { font-weight: 600; color: var(--text-strong); }
+.msg { font-family: var(--font-mono); font-size: var(--fs-mono); }
+.owl-table-wrap { margin-top: 8px; }
+pre { background: transparent; border: 0; padding: 0; font-size: 12px; }
+
+@media (max-width: 600px) {
+  header.owl-nav { padding: 10px 16px; }
+  .owl-status { margin-left: 0; order: 3; width: 100%; gap: 14px; }
+  section.owl-card { padding: 20px 16px; }
+  main { padding: 20px 12px 48px; }
+  .owl-table th, .owl-table td { padding: 8px 6px; }
+}
