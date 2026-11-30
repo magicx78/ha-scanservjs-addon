@@ -1,6 +1,8 @@
-/* Fax senden ueber den Brother-PC-FAX-Treiber (brpcfax / CUPS-Warteschlange BRFAX).
+/* Fax senden ueber den Brother-PC-FAX-Treiber (brpcfax / CUPS-Warteschlange BRFAX)
+ * und Anzeige empfangener Faxe (pcfax-rx.py, Option fax_receive_enable).
  *
- * Wird von config.local.js nur geladen, wenn die Addon-Option fax_enable an ist.
+ * Wird von config.local.js nur geladen, wenn fax_enable oder fax_receive_enable an ist.
+ * Die Sende-Routen antworten nur bei fax_enable mit etwas anderem als 403.
  * Haengt sich vor app.listen() in die Express-App von scanservjs ein und stellt
  * unter <ingress>/fax-api/ eine kleine API fuer die Seite <ingress>/fax/ bereit.
  *
@@ -21,6 +23,11 @@ const { execFile } = require('child_process');
 const FAX_DIR = process.env.FAX_DATA_DIR || '/data/fax';
 const OUTBOX = path.join(FAX_DIR, 'outbox');
 const LOG_FILE = path.join(FAX_DIR, 'fax-log.jsonl');
+const RECEIVED_DIR = path.join(FAX_DIR, 'received');
+const RX_STATUS_FILE = path.join(FAX_DIR, 'rx-status.json');
+const RECEIVED_NAME = /^fax_empfangen_[A-Za-z0-9_+-]+\.pdf$/;
+const sendEnabled = () => process.env.FAX_ENABLE === 'true';
+const receiveEnabled = () => process.env.FAX_RX_ENABLE === 'true';
 const QUEUE = process.env.FAX_QUEUE || 'BRFAX';
 const NUMBER_CHECK = process.env.FAX_NUMBER_CHECK || '/opt/brother/fax/brmfcfax/lpd/x86_64/brps2brfax';
 const MERGE_PAGES = process.env.PAPERLESS_MERGE_SCRIPT || '/opt/scanservjs-paperless/merge-pages.sh';
@@ -92,6 +99,32 @@ async function readLog(limit = 50) {
     return text.trim().split('\n').filter(Boolean).slice(-limit).reverse()
       .map(line => { try { return JSON.parse(line); } catch (e) { return null; } })
       .filter(Boolean);
+  } catch (error) {
+    return [];
+  }
+}
+
+async function receiveStatus() {
+  if (!receiveEnabled()) {
+    return { enabled: false };
+  }
+  let status = {};
+  try {
+    status = JSON.parse(await fs.readFile(RX_STATUS_FILE, 'utf8'));
+  } catch (error) {
+    status = { init: 'Empfaenger noch nicht gestartet' };
+  }
+  return { enabled: true, ...status };
+}
+
+async function listReceived(limit = 30) {
+  try {
+    const names = (await fs.readdir(RECEIVED_DIR)).filter(name => RECEIVED_NAME.test(name));
+    const files = await Promise.all(names.map(async name => {
+      const stat = await fs.stat(path.join(RECEIVED_DIR, name));
+      return { name, size: stat.size, mtime: stat.mtime.toISOString() };
+    }));
+    return files.sort((a, b) => b.mtime.localeCompare(a.mtime)).slice(0, limit);
   } catch (error) {
     return [];
   }
@@ -216,15 +249,33 @@ async function jobList() {
  */
 function register(app, express, getOutputDir) {
   const send = (res, code, body) => res.status(code).json(body);
+  const sendOff = res => send(res, 403, { error: 'Fax senden ist ausgeschaltet (Option fax_enable)' });
 
   app.get('/fax-api/status', async (req, res) => {
     send(res, 200, {
       enabled: true,
-      queue: await queueStatus(),
-      jobs: await jobList(),
+      sendEnabled: sendEnabled(),
+      receive: await receiveStatus(),
+      received: await listReceived(),
+      queue: sendEnabled() ? await queueStatus() : { ok: true, text: 'Fax senden ist ausgeschaltet.' },
+      jobs: sendEnabled() ? await jobList() : [],
       log: await readLog(),
       copyTo: process.env.COPY_SCANS_TO || ''
     });
+  });
+
+  app.get('/fax-api/received/:name', async (req, res) => {
+    const name = String(req.params.name || '');
+    if (!RECEIVED_NAME.test(name)) {
+      return send(res, 400, { error: 'Ungueltiger Dateiname' });
+    }
+    const file = path.join(RECEIVED_DIR, name);
+    if (!fsSync.existsSync(file)) {
+      return send(res, 404, { error: 'Datei nicht gefunden' });
+    }
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `inline; filename="${name}"`);
+    return fsSync.createReadStream(file).pipe(res);
   });
 
   app.get('/fax-api/files', async (req, res) => {
@@ -233,6 +284,9 @@ function register(app, express, getOutputDir) {
 
   // Upload: Rohdaten, Dateiname im Query-Parameter.
   app.post('/fax-api/prepare-upload', express.raw({ type: () => true, limit: MAX_UPLOAD }), async (req, res) => {
+    if (!sendEnabled()) {
+      return sendOff(res);
+    }
     try {
       const name = path.basename(String(req.query.name || ''));
       const ext = path.extname(name).toLowerCase();
@@ -256,6 +310,9 @@ function register(app, express, getOutputDir) {
   });
 
   app.post('/fax-api/prepare', async (req, res) => {
+    if (!sendEnabled()) {
+      return sendOff(res);
+    }
     try {
       const name = path.basename(String((req.body && req.body.file) || ''));
       if (!name || !ALLOWED_INPUT.has(path.extname(name).toLowerCase())) {
@@ -272,6 +329,9 @@ function register(app, express, getOutputDir) {
   });
 
   app.post('/fax-api/send', async (req, res) => {
+    if (!sendEnabled()) {
+      return sendOff(res);
+    }
     cleanupPending();
     const token = String((req.body && req.body.token) || '');
     const entry = pending.get(token);

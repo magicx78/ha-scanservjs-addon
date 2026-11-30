@@ -4,7 +4,7 @@ set -euo pipefail
 CONFIG_PATH="/data/options.json"
 DELIMITER="${DELIMITER:-;}"
 APP_DIR="${APP_DIR:-}"
-RUNTIME_REVISION="2026-11-30-r33"
+RUNTIME_REVISION="2026-11-30-r34"
 DEVICE_CACHE_DIR="/data/scanservjs"
 BROTHER_DEB_CACHE_DIR="/data/brother-cache"
 
@@ -962,6 +962,52 @@ inject_fax_link() {
   sed -i 's|</body>|<a id="addon-fax-link" href="./fax/" style="position:fixed;right:16px;bottom:16px;z-index:9999;padding:8px 14px;border-radius:20px;background:#1976d2;color:#fff;font:14px system-ui,sans-serif;text-decoration:none;box-shadow:0 2px 6px rgba(0,0,0,.3)">Fax</a></body>|' "$index"
 }
 
+# --- Fax empfangen (Option fax_receive_enable) --------------------------------
+# pcfax-rx.py meldet sich per SNMP als PC-Fax-Empfaenger am Brother an und holt
+# Faxe ueber TCP 54923 ab (UDP 54926 fuer die Benachrichtigung). Die
+# Empfangsart am Geraet stellt das Addon NICHT um.
+FAX_RX_PID=""
+FAX_RX_MAX_RESTARTS=5
+
+start_fax_receiver() {
+  local ip="$1" name host_ip
+  name="$(opt '.fax_receive_name // "HA-Fax"')"
+  host_ip="$(opt '.fax_receive_host_ip // ""')"
+  if ! is_set "$ip"; then
+    err "fax_receive_enable: brother_scanner_ip fehlt - Fax-Empfang nicht gestartet"
+    return 1
+  fi
+  if [[ ! "$name" =~ ^[A-Za-z0-9_-]{1,15}$ ]]; then
+    err "fax_receive_name '${name}' ungueltig (1-15 Zeichen A-Z, 0-9, _ oder -) - Fax-Empfang nicht gestartet"
+    return 1
+  fi
+  mkdir -p "${FAX_DATA_DIR}"
+  export FAX_RX_DEVICE_IP="$ip" FAX_RX_NAME="$name" FAX_RX_HOST_IP="$host_ip"
+  (
+    child=""
+    stopping=0
+    trap 'stopping=1; [[ -n "$child" ]] && kill -TERM "$child" 2>/dev/null' TERM INT
+    restarts=0
+    while (( stopping == 0 )); do
+      python3 /opt/scanservjs-fax/pcfax-rx.py &
+      child=$!
+      while kill -0 "$child" 2>/dev/null; do wait "$child"; done
+      child=""
+      (( stopping == 1 )) && break
+      restarts=$((restarts + 1))
+      if (( restarts > FAX_RX_MAX_RESTARTS )); then
+        echo "[fax-rx] Empfaenger ${FAX_RX_MAX_RESTARTS}x abgestuerzt - kein weiterer Neustart" >&2
+        break
+      fi
+      echo "[fax-rx] Empfaenger beendet - Neustart ${restarts}/${FAX_RX_MAX_RESTARTS} in 30 s" >&2
+      sleep 30 &
+      wait $! || true
+    done
+  ) &
+  FAX_RX_PID=$!
+  log "Fax-Empfang gestartet: Name ${name}, Geraet ${ip} (PID ${FAX_RX_PID})"
+}
+
 main() {
   export SANED_NET_HOSTS AIRSCAN_DEVICES SCANIMAGE_LIST_IGNORE DEVICES OCR_LANG COPY_SCANS_TO
   export BROTHER_BUTTON_OUTPUT_DIR_OVERRIDE BROTHER_SCAN_SOURCE DATENFRESSER_ENABLED DATENFRESSER_INBOX
@@ -1023,7 +1069,8 @@ main() {
   export SCANSERVJS_SINGLE_SHEET_PIPELINES
   log "Einzelblatt-Pipelines (je Seite ein Paperless-Dokument): ${SCANSERVJS_SINGLE_SHEET_PIPELINES}"
   FAX_ENABLE="$(opt 'if .fax_enable == null then false else .fax_enable end')"
-  export FAX_ENABLE FAX_DATA_DIR FAX_QUEUE
+  FAX_RX_ENABLE="$(opt 'if .fax_receive_enable == null then false else .fax_receive_enable end')"
+  export FAX_ENABLE FAX_RX_ENABLE FAX_DATA_DIR FAX_QUEUE
 
   # Schnelle Brother-Erkennung: nur wenn ausschliesslich der Brother genutzt
   # wird (kein AirScan/saned/generische IP, keine fremden Eintraege in devices).
@@ -1181,12 +1228,16 @@ main() {
 
   if [[ "${FAX_ENABLE}" == "true" ]]; then
     log "Fax senden aktiviert"
-    if setup_fax "$(opt '.brother_scanner_ip // ""')"; then
-      inject_fax_link "${app_dir}"
-    else
+    if ! setup_fax "$(opt '.brother_scanner_ip // ""')"; then
       err "Fax-Einrichtung fehlgeschlagen - Fax-Seite zeigt den Fehler, scanservjs startet trotzdem"
-      inject_fax_link "${app_dir}"
     fi
+  fi
+  if [[ "${FAX_RX_ENABLE}" == "true" ]]; then
+    log "Fax empfangen aktiviert"
+    start_fax_receiver "$(opt '.brother_scanner_ip // ""')" || true
+  fi
+  if [[ "${FAX_ENABLE}" == "true" || "${FAX_RX_ENABLE}" == "true" ]]; then
+    inject_fax_link "${app_dir}"
     mkdir -p "${app_dir}/client/fax"
     cp -f /opt/scanservjs-fax/index.html "${app_dir}/client/fax/index.html"
   else
@@ -1195,7 +1246,21 @@ main() {
   fi
   cd "${app_dir}"
   log "Starte scanservjs"
-  exec node ./server/server.js
+  if [[ -z "${FAX_RX_PID}" ]]; then
+    exec node ./server/server.js
+  fi
+  # Mit Fax-Empfang bleibt run.sh PID 1: SIGTERM geht an scanservjs und an den
+  # Empfaenger, der sich dann am Geraet abmeldet (DURATION=0).
+  local node_pid rc=0
+  node ./server/server.js &
+  node_pid=$!
+  trap 'kill -TERM "${node_pid}" "${FAX_RX_PID}" 2>/dev/null' TERM INT
+  while kill -0 "${node_pid}" 2>/dev/null; do
+    wait "${node_pid}" || rc=$?
+  done
+  kill -TERM "${FAX_RX_PID}" 2>/dev/null || true
+  wait "${FAX_RX_PID}" 2>/dev/null || true
+  return "${rc}"
 }
 
 main "$@"
