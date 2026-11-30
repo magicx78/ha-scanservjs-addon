@@ -170,6 +170,17 @@ To scan a stack of unrelated single pages through the ADF in one go:
 
 The scanservjs file list keeps one ZIP with all pages; only the single PDFs are copied to Paperless. All other formats keep merging pages into one document. Blank back sides are not removed automatically, so use simplex scanning for one-sided pages.
 
+### Sending faxes (Brother MFC, optional)
+
+With `fax_enable: true` (default off) the add-on installs CUPS (unix socket only, no network port) and Brother's official PC-FAX driver `brmfcfaxdrv` (cached in `/data/brother-cache`). It creates the CUPS queue `BRFAX` pointing at `lpd://<brother_scanner_ip>/BINARY_P1` (override with `fax_device_uri`). The MFC needs a working phone line.
+
+1. In the web UI click the round **Fax** button (bottom right), or open `<ingress>/fax/`.
+2. Choose a file from the scanservjs file list or upload a PDF/TIF/JPG/PNG (max. 25 MB, 50 pages).
+3. Enter the fax number. Allowed: digits, a leading `+` (becomes `00`) and separators. Emergency and service numbers (110, 112, 115, ...) are blocked.
+4. Confirm the dialog "Fax an ... mit N Seiten senden?". Each click sends exactly once; a second request with the same confirmation is refused.
+
+The page shows the queue status, recent CUPS jobs and the add-on fax log (`/data/fax/fax-log.jsonl`). A copy of every sent PDF goes to `copy_scans_to` as `fax_gesendet_<time>_<number>.pdf`, so Paperless archives it. Receiving faxes is not supported yet (see `docs/fax-empfang-protokoll.md`).
+
 ### Presets (quick start)
 
 Preset A: Paperless for File/Email, Image/OCR in scanservjs Files (recommended)

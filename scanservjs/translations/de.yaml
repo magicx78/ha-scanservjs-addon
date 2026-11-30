@@ -119,3 +119,15 @@ configuration:
   datenfresser_path:
     name: Datenfresser-Inbox
     description: "Zielordner fuer die zusaetzliche Kopie. Standard: /share/datenfresser/inbox"
+  fax_enable:
+    name: Fax senden
+    description: "Installiert CUPS und den Brother-PC-FAX-Treiber (brmfcfaxdrv) und zeigt die Seite 'Fax' (Link unten rechts in der Web-UI). Braucht brother_scanner_ip. Jede Sendung wird vorher bestaetigt; eine Kopie geht nach copy_scans_to. Standard: aus."
+  fax_device_uri:
+    name: Fax-Ziel (CUPS-URI, optional)
+    description: "Leer = lpd://<brother_scanner_ip>/BINARY_P1. Nur aendern, wenn das Geraet anders angesprochen werden muss, z. B. socket://IP:9100."
+  fax_driver_url:
+    name: Fax-Treiber-URL (optional)
+    description: "Leer = offizielles Brother-Paket brmfcfaxdrv (amd64). Das Paket wird unter /data/brother-cache zwischengespeichert."
+  fax_driver_sha256:
+    name: Fax-Treiber SHA256 (optional)
+    description: "Pruefsumme fuer eine eigene fax_driver_url."

@@ -188,6 +188,32 @@ async function copySingleSheets(zipPath, sheets, workDir, destinationDir) {
   return copied;
 }
 
+let faxRoutesHooked = false;
+
+function registerFaxRoutes(config) {
+  if (faxRoutesHooked) {
+    return;
+  }
+  try {
+    const express = require(require.resolve('express', options));
+    const fax = require(process.env.FAX_API_MODULE || '/opt/scanservjs-fax/fax-api.js');
+    const originalListen = express.application.listen;
+    express.application.listen = function (...args) {
+      try {
+        fax.register(this, express, () => config.outputDirectory);
+        console.log('[fax] Fax-Seite aktiv: <ingress>/fax/');
+      } catch (error) {
+        console.error(`[fax] Fax-Routen nicht registriert: ${error.message}`);
+      }
+      express.application.listen = originalListen;
+      return originalListen.apply(this, args);
+    };
+    faxRoutesHooked = true;
+  } catch (error) {
+    console.error(`[fax] Fax-Modul nicht geladen: ${error.message}`);
+  }
+}
+
 /**
  * This file is ignored. If you want to apply overrides, make a copy in this
  * location and name it `config.local.js`. Then make the necessary changes.
@@ -223,6 +249,13 @@ module.exports = {
     // Abschaltbar mit der Addon-Option single_sheet_pipelines: false.
     if (process.env.SCANSERVJS_SINGLE_SHEET_PIPELINES !== 'false') {
       config.pipelines.push(...SINGLE_SHEET_PIPELINES);
+    }
+
+    // Addon: Fax senden (Option fax_enable). server.js laedt diese Datei vor dem
+    // Aufbau der Express-App; die Fax-Routen werden deshalb direkt vor
+    // app.listen() angehaengt.
+    if (process.env.FAX_ENABLE === 'true') {
+      registerFaxRoutes(config);
     }
 
     /* When all scans are complete, the filenames are all piped into stdin of the

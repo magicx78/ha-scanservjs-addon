@@ -1,5 +1,10 @@
 # Changelog
 
+## [scanservjs 1.5.0] - 2026-11-30
+
+### Added
+- **Fax senden ueber den Brother-MFC:** Neue Option `fax_enable` (Standard aus). Installiert CUPS (nur Unix-Socket, kein Netzwerk-Port) und den offiziellen Brother-PC-FAX-Treiber `brmfcfaxdrv` (Cache `/data/brother-cache`) und legt die Warteschlange `BRFAX` auf `brother_scanner_ip` an. Neue Seite „Fax“ in der Web-UI: Datei aus der Liste waehlen oder hochladen, Nummer pruefen (Notruf- und Sondernummern gesperrt), Bestaetigung „Fax an … mit N Seiten senden?“, eine Sendung pro Klick (Einmal-Token), Status, Protokoll und Kopie des gesendeten PDFs nach `copy_scans_to`. Optionale Felder `fax_device_uri`, `fax_driver_url`, `fax_driver_sha256`.
+
 ## [scanservjs 1.4.0] - 2026-11-30
 
 ### Added
