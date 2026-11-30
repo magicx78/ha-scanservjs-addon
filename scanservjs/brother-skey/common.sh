@@ -92,15 +92,28 @@ load_button_profile_config() {
 }
 
 normalize_scan_format() {
-  case "$1" in
-    jpg)
-      printf 'jpeg\n'
+  # Nur Formate, die scanimage kann UND Paperless annimmt. Unbekanntes -> jpeg.
+  case "$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')" in
+    jpg|jpeg)
+      printf 'jpeg
+'
       ;;
-    tif)
-      printf 'tiff\n'
+    tif|tiff)
+      printf 'tiff
+'
+      ;;
+    png)
+      printf 'png
+'
+      ;;
+    pdf)
+      printf 'pdf
+'
       ;;
     *)
-      printf '%s\n' "$1"
+      button_log "warn" "unsupported scan format '$1', using jpeg"
+      printf 'jpeg
+'
       ;;
   esac
 }
@@ -407,9 +420,11 @@ copy_scan_output() {
     fi
   fi
 
-  # --- Sicherheitsnetz: immer auch in Datenfresser-Inbox kopieren ---
+  # --- Optional: zusaetzlich in die Datenfresser-Inbox kopieren ---
+  # Nur wenn datenfresser_enabled gesetzt ist (Standard: false).
   local datenfresser_inbox="${DATENFRESSER_INBOX:-/share/datenfresser/inbox}"
-  if [[ -n "${datenfresser_inbox}" && "${datenfresser_inbox}" != "null" \
+  if [[ "${DATENFRESSER_ENABLED:-false}" == "true" \
+        && -n "${datenfresser_inbox}" && "${datenfresser_inbox}" != "null" \
         && "${datenfresser_inbox}" != "${COPY_SCANS_TO:-}" ]]; then
     mkdir -p "${datenfresser_inbox}" 2>/dev/null || true
     if cp -f "${output_file}" "${datenfresser_inbox}/"; then
