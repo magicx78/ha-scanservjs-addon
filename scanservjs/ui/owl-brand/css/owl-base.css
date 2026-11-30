@@ -1,0 +1,92 @@
+/* IoT OWL – Grundlagen. Braucht tokens/owl-tokens.css (und fonts/fonts.css für die Schriften).
+   Kein Custom-Cursor, keine Pflicht-Animation. Deko-Ebenen (Raster, Scanlines) nur per Klasse. */
+
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-body);
+  font-weight: 300;
+  font-size: var(--fs-body);
+  line-height: 1.7;
+  overflow-x: hidden;
+}
+img, svg, video { max-width: 100%; height: auto; }
+::selection { background: var(--acid); color: var(--on-acid); }
+
+h1, h2, h3, h4 {
+  font-family: var(--font-head);
+  font-weight: 700;
+  letter-spacing: var(--track-head);
+  color: var(--text-strong);
+  line-height: 1.15;
+  margin: 0 0 var(--sp-4);
+}
+h1 { font-size: var(--fs-h1); line-height: 1.1; }
+h2 { font-size: var(--fs-h2); }
+h3 { font-size: var(--fs-h3); letter-spacing: .15em; }
+h4 { font-size: 12px; letter-spacing: .12em; }
+h1 em, h2 em, h3 em { font-style: normal; color: var(--acid); }
+p { margin: 0 0 var(--sp-4); }
+
+a { color: var(--acid); text-decoration: none; }
+a:hover { text-decoration: underline; }
+
+code, kbd, samp, pre { font-family: var(--font-mono); font-size: .9em; }
+pre {
+  background: var(--bg2); border: 1px solid var(--border); border-radius: var(--radius-card);
+  padding: var(--sp-4); overflow-x: auto;
+}
+:not(pre) > code { color: var(--teal); }
+
+hr, .owl-divider {
+  border: 0; height: 1px; margin: var(--sp-6) 0;
+  background: linear-gradient(90deg, transparent, var(--border), transparent);
+}
+
+/* Fokus immer sichtbar – Funktion vor Design */
+:focus-visible { outline: 2px solid var(--acid); outline-offset: 2px; }
+
+/* Hilfsklassen */
+.owl-muted { color: var(--muted); }
+.owl-mono  { font-family: var(--font-mono); }
+.owl-acid  { color: var(--acid); }
+.owl-pink  { color: var(--pink); }
+.owl-teal  { color: var(--teal); }
+.owl-container { max-width: var(--max-w); margin-inline: auto; padding-inline: var(--gutter); }
+.owl-stack > * + * { margin-top: var(--sp-4); }
+.owl-grid {
+  display: grid; gap: var(--sp-5);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+}
+.owl-row { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: center; }
+.owl-sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
+
+@media (max-width: 600px) {
+  .owl-container { padding-inline: var(--gutter-mobile); }
+}
+
+/* Deko-Ebenen der Firmenseite – nur wenn gewünscht (Klasse am <body>).
+   Statisch, keine Animation, blockieren keine Klicks. */
+.owl-grid-bg::before {
+  content: ''; position: fixed; inset: 0; pointer-events: none; z-index: -1;
+  background-image:
+    linear-gradient(rgba(170,255,0,.025) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(170,255,0,.025) 1px, transparent 1px);
+  background-size: 60px 60px;
+}
+.owl-scanlines::after {
+  content: ''; position: fixed; inset: 0; pointer-events: none; z-index: 9000;
+  background: repeating-linear-gradient(0deg, transparent 0 2px, rgba(0,0,0,.04) 2px 4px);
+}
+
+/* Design abschalten: .owl-plain am <html> entfernt alle Deko-Ebenen. */
+.owl-plain .owl-grid-bg::before,
+.owl-plain .owl-scanlines::after,
+.owl-plain.owl-grid-bg::before,
+.owl-plain.owl-scanlines::after { display: none; }

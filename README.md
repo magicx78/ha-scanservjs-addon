@@ -204,12 +204,14 @@ The add-on does **not** change the receive mode on the device. Set it once on th
 
 ### Design "IoT OWL" (optional, default on)
 
-`ui_theme` (default `owl`) switches the look of the web UI and the **Fax** page to the IoT OWL design (dark background, acid/teal/pink accents, fonts Syncopate, Barlow and JetBrains Mono). `standard` restores the original look exactly.
+`ui_theme` (default `owl`) switches the look of the web UI and the **Fax** page to the IoT OWL brand design (dark background, acid/teal/pink accents, fonts Syncopate, Barlow and JetBrains Mono, slanted buttons). `standard` restores the original look.
 
-- Only CSS: the add-on adds `<link>` tags to the scanservjs page and the Fax page at startup. No scanservjs logic or bundled JavaScript is changed.
-- Animations use only `transform`/`opacity` (background blobs, fade-in, blinking status dots). They stop with the system setting *reduce motion* (`prefers-reduced-motion`) and with the switch **Animationen aus** on the Fax page (stored in the browser).
+- Based on the shared brand template `owl-brand` 1.0.0 (commit `4680adf`), copied unchanged to `scanservjs/ui/owl-brand/` (see `VERSION` and `SHA256SUMS` there). Add-on specific overrides only live in `scanservjs/ui/addon/` (Vuetify variables for the scanservjs UI, built-in styles of the Fax page).
+- Only CSS plus the small optional `owl-motion.js` of the template: the add-on adds `<link>`/`<script>` tags to the scanservjs page and the Fax page at startup. No scanservjs logic or bundled JavaScript is changed. `owl-base.css` is loaded on the Fax page only, because its element rules would interfere with the Vuetify layout.
+- Animations use only `transform`/`opacity` (background blobs, fade-in, blinking status dots). They stop with the system setting *reduce motion* (`prefers-reduced-motion`) and with the switch **Animationen aus** on the Fax page (stored in the browser, also applies to the scanservjs page).
 - Background effects never catch clicks (`pointer-events: none`, behind the content).
-- Fonts are served locally (Latin subset, about 100 KB, no external requests). Licenses: Barlow and JetBrains Mono under SIL OFL 1.1, Syncopate under Apache 2.0 (see `scanservjs/theme/fonts/README.md`).
+- Fonts are served locally (no external requests); the browser only loads the subsets it needs. Licenses: Barlow and JetBrains Mono under SIL OFL 1.1, Syncopate under Apache 2.0 (`scanservjs/ui/owl-brand/fonts/`).
+- In both themes, scanservjs messages (bottom right) are shown above the floating **Fax** button so the button stays visible and clickable.
 
 ### Presets (quick start)
 

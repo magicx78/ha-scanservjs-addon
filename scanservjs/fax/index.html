@@ -4,7 +4,6 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Fax</title>
-<script>try { if (localStorage.getItem('owl-still') === '1') document.documentElement.classList.add('owl-still'); } catch (e) { /* ohne Speicher */ }</script>
 <style>
   :root { color-scheme: light dark; --bg:#fafafa; --fg:#212121; --muted:#666; --card:#fff; --line:#ddd; --accent:#1976d2; --err:#c62828; --ok:#2e7d32; }
   @media (prefers-color-scheme: dark) { :root { --bg:#121212; --fg:#eee; --muted:#aaa; --card:#1e1e1e; --line:#333; --accent:#64b5f6; --err:#ef9a9a; --ok:#a5d6a7; } }
@@ -26,60 +25,60 @@
   .job .actions { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
   .job .actions input { flex:1 1 200px; width:auto; }
   .job button { margin-top:6px; } button.secondary { background:transparent; color:var(--accent); border:1px solid var(--accent); }
-  .owl-only, .owl-bg { display:none; }
+  html:not(.owl-js) .owl-only, html:not(.owl-js) .owl-blobs { display:none; }
   .row { display:flex; gap:16px; flex-wrap:wrap; } .row > label { font-weight:normal; display:flex; gap:6px; align-items:center; margin:0; }
 </style>
 </head>
-<body>
-<div class="owl-bg" aria-hidden="true"><i></i><i></i><i></i></div>
-<header>
-  <a href="../">&larr; Scannen</a><h1>Fax</h1>
+<body class="owl-grid-bg">
+<div class="owl-blobs owl-blobs--page" aria-hidden="true"><i class="owl-blob b1"></i><i class="owl-blob b2"></i><i class="owl-blob b3"></i></div>
+<header class="owl-nav">
+  <a href="../" class="btn-ghost btn-sm">&larr; Scannen</a><h1 class="owl-logo"><span class="owl-only status-dot owl-blink"></span>Fax</h1>
   <div class="owl-only owl-status" id="owl-status">
-    <span data-k="tx" hidden><i class="dot"></i>Senden</span>
-    <span data-k="rx" hidden><i class="dot teal"></i>Empfang</span>
-    <span data-k="pr" hidden><i class="dot pink"></i>Drucker</span>
+    <span class="status-item" data-k="tx" hidden><span class="status-dot ok owl-blink"></span>Senden</span>
+    <span class="status-item" data-k="rx" hidden><span class="status-dot info owl-blink d1"></span>Empfang</span>
+    <span class="status-item" data-k="pr" hidden><span class="status-dot err owl-blink d2"></span>Drucker</span>
   </div>
-  <label class="owl-only owl-motion"><input type="checkbox" id="owl-still"> Animationen aus</label>
+  <button type="button" class="owl-only owl-motion-toggle btn-ghost btn-sm" data-owl-toggle="motion" aria-pressed="false">Animationen aus</button>
 </header>
 <main>
-  <section id="wait" hidden>
-    <h2>Wartende Faxe (Drucker HA-Fax)</h2>
+  <section id="wait" class="owl-card owl-card--accent owl-fade-up" hidden>
+    <h2 class="section-label"><span class="num"></span>Wartende Faxe (Drucker HA-Fax)</h2>
     <div class="muted" id="wait-info"></div>
     <div id="wait-list"></div>
   </section>
-  <section id="rx" hidden>
-    <h2>Empfangene Faxe</h2>
+  <section id="rx" class="owl-card owl-card--accent owl-fade-up" hidden>
+    <h2 class="section-label"><span class="num"></span>Empfangene Faxe</h2>
     <div class="muted" id="rx-status">…</div>
-    <table><thead><tr><th>Datei</th><th>Empfangen</th><th>Größe</th></tr></thead><tbody id="rx-list"></tbody></table>
+    <div class="owl-table-wrap"><table class="owl-table"><thead><tr><th>Datei</th><th>Empfangen</th><th>Größe</th></tr></thead><tbody id="rx-list"></tbody></table></div>
   </section>
-  <section id="tx">
-    <h2>Fax senden: Dokument</h2>
+  <section id="tx" class="owl-card owl-card--accent owl-fade-up d1">
+    <h2 class="section-label"><span class="num"></span>Fax senden: Dokument</h2>
     <div class="row">
-      <label><input type="radio" name="src" value="list" checked> aus der Dateiliste</label>
-      <label><input type="radio" name="src" value="upload"> Datei hochladen</label>
+      <label class="owl-check"><input type="radio" name="src" value="list" checked> aus der Dateiliste</label>
+      <label class="owl-check"><input type="radio" name="src" value="upload"> Datei hochladen</label>
     </div>
     <div id="src-list">
-      <label for="file">Datei</label>
-      <select id="file"><option value="">(wird geladen …)</option></select>
+      <label class="owl-label" for="file">Datei</label>
+      <select id="file" class="owl-input"><option value="">(wird geladen …)</option></select>
     </div>
     <div id="src-upload" hidden>
-      <label for="upload">Datei (PDF, TIF, JPG, PNG; max. 25 MB)</label>
-      <input type="file" id="upload" accept=".pdf,.tif,.tiff,.jpg,.jpeg,.png">
+      <label class="owl-label" for="upload">Datei (PDF, TIF, JPG, PNG; max. 25 MB)</label>
+      <input type="file" id="upload" class="owl-input" accept=".pdf,.tif,.tiff,.jpg,.jpeg,.png">
     </div>
-    <label for="number">Faxnummer</label>
-    <input type="text" id="number" inputmode="tel" autocomplete="off" placeholder="z. B. 0521 123456 oder +49 521 123456">
+    <label class="owl-label" for="number">Faxnummer</label>
+    <input type="text" id="number" class="owl-input" inputmode="tel" autocomplete="off" placeholder="z. B. 0521 123456 oder +49 521 123456">
     <div class="muted">Nur Ziffern, führendes + und Trennzeichen. Notruf- und Sondernummern sind gesperrt.</div>
-    <button id="send">Fax senden …</button>
+    <button id="send" class="btn-primary">Fax senden …</button>
     <div id="msg" class="msg"></div>
   </section>
-  <section>
-    <h2>Status</h2>
+  <section class="owl-card owl-card--accent owl-fade-up d2">
+    <h2 class="section-label"><span class="num"></span>Status</h2>
     <pre id="queue">…</pre>
     <div class="muted" id="copyto"></div>
   </section>
-  <section>
-    <h2>Protokoll</h2>
-    <table><thead><tr><th>Zeit</th><th>Ereignis</th><th>Nummer</th><th>Seiten</th><th>Datei / Meldung</th></tr></thead><tbody id="log"></tbody></table>
+  <section class="owl-card owl-card--accent owl-fade-up d3">
+    <h2 class="section-label"><span class="num"></span>Protokoll</h2>
+    <div class="owl-table-wrap"><table class="owl-table"><thead><tr><th>Zeit</th><th>Ereignis</th><th>Nummer</th><th>Seiten</th><th>Datei / Meldung</th></tr></thead><tbody id="log"></tbody></table></div>
   </section>
 </main>
 <script>
@@ -88,14 +87,6 @@
   const $ = id => document.getElementById(id);
   const msg = (text, cls) => { $('msg').textContent = text; $('msg').className = `msg ${cls || ''}`; };
   let busy = false;
-
-  // Schalter "Animationen aus" (nur im Owl-Theme sichtbar), gemerkt im Browser.
-  const still = $('owl-still');
-  still.checked = document.documentElement.classList.contains('owl-still');
-  still.addEventListener('change', () => {
-    document.documentElement.classList.toggle('owl-still', still.checked);
-    try { localStorage.setItem('owl-still', still.checked ? '1' : '0'); } catch (e) { /* ohne Speicher */ }
-  });
 
   document.querySelectorAll('input[name=src]').forEach(r => r.addEventListener('change', () => {
     const upload = document.querySelector('input[name=src]:checked').value === 'upload';
@@ -180,9 +171,9 @@
       meta.style.whiteSpace = 'pre-wrap';
       const view = document.createElement('a'); view.href = api(`waiting/${encodeURIComponent(w.id)}/pdf`); view.target = '_blank'; view.textContent = 'Vorschau (PDF)';
       const actions = document.createElement('div'); actions.className = 'actions';
-      const nr = document.createElement('input'); nr.type = 'text'; nr.inputMode = 'tel'; nr.autocomplete = 'off'; nr.placeholder = 'Faxnummer';
-      const go = document.createElement('button'); go.textContent = 'Senden …';
-      const drop = document.createElement('button'); drop.textContent = 'Verwerfen'; drop.className = 'secondary';
+      const nr = document.createElement('input'); nr.type = 'text'; nr.inputMode = 'tel'; nr.autocomplete = 'off'; nr.placeholder = 'Faxnummer'; nr.className = 'owl-input';
+      const go = document.createElement('button'); go.textContent = 'Senden …'; go.className = 'btn-primary btn-sm';
+      const drop = document.createElement('button'); drop.textContent = 'Verwerfen'; drop.className = 'secondary btn-ghost btn-sm';
       const out = document.createElement('div'); out.className = 'msg';
       actions.append(nr, go, drop);
       div.append(head, meta, view, actions, out);

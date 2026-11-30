@@ -1,0 +1,116 @@
+/* scanservjs-Oberflaeche (Vuetify 3) im IoT-OWL-Design (Option ui_theme: owl).
+   Tokens, Schriften, Buttons (.btn-primary am Fax-Knopf), Blobs, Raster und
+   Bewegung kommen aus der Marken-Vorlage (../owl-brand, siehe VERSION).
+   owl-base.css wird hier bewusst NICHT geladen: seine Element-Regeln (h1-h4, img,
+   body) wuerden in das Vuetify-Layout und den Zuschneide-Rahmen der Vorschau greifen.
+   Hier stehen nur Ueberschreibungen fuer Vuetify und die toastr-Meldungen. */
+
+/* Vuetify 3: Theme-Variablen (RGB-Tripel der Marken-Tokens) fuer hell und dunkel */
+.v-theme--light, .v-theme--dark {
+  --v-theme-background: 2,1,10 !important;          /* --bg */
+  --v-theme-surface: 9,17,7 !important;             /* --surface-solid */
+  --v-theme-surface-bright: 16,24,14 !important;
+  --v-theme-surface-variant: 216,240,192 !important;
+  --v-theme-on-surface-variant: 2,1,10 !important;
+  --v-theme-on-background: 216,240,192 !important;  /* --text */
+  --v-theme-on-surface: 216,240,192 !important;
+  --v-theme-on-surface-bright: 216,240,192 !important;
+  --v-theme-primary: 170,255,0 !important;          /* --acid */
+  --v-theme-on-primary: 0,0,0 !important;
+  --v-theme-secondary: 0,255,170 !important;        /* --teal */
+  --v-theme-on-secondary: 0,0,0 !important;
+  --v-theme-error: 255,0,136 !important;            /* --pink */
+  --v-theme-on-error: 0,0,0 !important;
+  --v-theme-info: 0,255,170 !important;
+  --v-theme-success: 170,255,0 !important;
+  --v-theme-warning: 255,196,0 !important;          /* --warn */
+  --v-border-color: 170,255,0 !important;
+  --v-border-opacity: .18 !important;
+  --v-high-emphasis-opacity: .92 !important;
+  --v-medium-emphasis-opacity: .70 !important;
+  --v-disabled-opacity: .45 !important;
+  --v-theme-overlay-multiplier: 1 !important;
+}
+
+html { background: var(--bg); }
+body { background: transparent; color: var(--text); }
+::selection { background: var(--acid); color: var(--on-acid); }
+:focus-visible { outline: 2px solid var(--acid) !important; outline-offset: 2px; }
+
+.v-application { background: transparent !important; color: var(--text) !important; font-family: var(--font-body) !important; }
+.v-application .text-h1, .v-application .text-h2, .v-application .text-h3,
+.v-application .text-h4, .v-application .text-h5, .v-application .text-h6,
+.v-toolbar-title { font-family: var(--font-head) !important; letter-spacing: var(--track-head) !important; }
+/* Mono nur fuer Knoepfe, Reiter und Chips; Feldbeschriftungen bleiben Barlow ohne Sperrung */
+.v-btn, .v-tab, .v-chip, .v-slider-thumb__label { font-family: var(--font-mono) !important; }
+.v-btn { letter-spacing: var(--track-mono) !important; }
+.v-label, .v-field-label, .v-messages, .v-list-item-title { letter-spacing: normal !important; }
+
+/* Kopfleiste wie .owl-nav / .owl-logo */
+.v-app-bar.v-toolbar, .v-toolbar.bg-accent-4 {
+  background: rgba(2,1,10,.92) !important; color: var(--text) !important;
+  border-bottom: 1px solid var(--border) !important; backdrop-filter: blur(12px);
+}
+.v-toolbar-title { color: var(--acid) !important; font-size: 15px !important; font-weight: 700; letter-spacing: .25em !important; }
+.v-toolbar-title__placeholder { display: flex; align-items: center; white-space: nowrap; }
+.v-toolbar-title__placeholder::before {
+  content: ''; flex: none; width: 8px; height: 8px; margin-right: var(--sp-3);
+  border-radius: 50%; background: var(--acid);
+  animation: owl-blink var(--dur-blink-cycle) infinite;
+}
+@media (max-width: 600px) {
+  .v-toolbar-title { font-size: 13px !important; letter-spacing: .04em !important; }
+}
+
+/* Seitenmenue, Karten, Dialoge, Listen */
+.v-navigation-drawer, .v-card, .v-sheet, .v-list, .v-table, .v-expansion-panel {
+  background-color: rgba(9,17,7,.92) !important; color: var(--text) !important;
+}
+.v-card, .v-expansion-panel { border: 1px solid var(--border); border-radius: var(--radius-card) !important; }
+.v-navigation-drawer { border-color: var(--border) !important; }
+.v-divider { border-color: var(--border) !important; opacity: 1 !important; }
+.v-table > .v-table__wrapper > table > tbody > tr:hover > td { background: rgba(170,255,0,.03); }
+
+/* Knoepfe von scanservjs: schraeg wie .btn-ghost der Vorlage, Farbe nach Aufgabe
+   (Vorschau Acid, Scannen Teal, Leeren Pink) */
+.v-application .text-green { color: var(--acid) !important; }
+.v-application .text-blue, .v-application .text-primary { color: var(--teal) !important; }
+.v-application .text-amber { color: var(--pink) !important; }
+.v-btn:not(.v-btn--icon) { border-radius: 0 !important; }
+.v-btn--variant-tonal, .v-btn--variant-outlined {
+  border: 1px solid currentColor;
+  clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%);
+  padding-inline: 22px !important;
+}
+.v-btn--variant-tonal .v-btn__underlay { opacity: .06 !important; }
+.v-btn--variant-elevated, .v-btn--variant-flat { box-shadow: none !important; }
+.v-btn { transition: transform var(--dur-base) var(--ease), background-color var(--dur-base), color var(--dur-base) !important; }
+.v-btn:not(.v-btn--disabled):not(.v-btn--icon):hover { transform: translateY(-2px); }
+.v-btn--variant-tonal:focus-visible, .v-btn--variant-outlined:focus-visible { outline-offset: -6px !important; }
+
+/* Eingabefelder und Regler */
+.v-field { color: var(--text); border-radius: var(--radius-field) !important; }
+.v-field--focused .v-field__outline, .v-field--focused .v-field-label { color: var(--acid) !important; }
+.v-slider-track__fill, .v-slider-thumb__surface { background-color: var(--acid) !important; color: var(--acid) !important; }
+.v-slider-track__background { background-color: rgba(216,240,192,.35) !important; }
+.v-checkbox .v-selection-control--dirty .v-icon, .v-switch .v-selection-control--dirty .v-switch__thumb { color: var(--acid) !important; }
+
+/* Meldungen (toastr) wie .owl-toast */
+.toast-container > div {
+  background-color: var(--bg2) !important; color: var(--text) !important; opacity: 1 !important;
+  border: 1px solid var(--border); border-left: 3px solid var(--acid);
+  border-radius: var(--radius-card) !important; box-shadow: var(--shadow-card) !important;
+  font-family: var(--font-body);
+}
+.toast-container > .toast-error { border-left-color: var(--pink); }
+.toast-container > .toast-warning { border-left-color: var(--warn); }
+.toast-container > .toast-info { border-left-color: var(--teal); }
+
+/* Vorschaubild: duenner Rahmen im Akzent */
+.v-main img { outline: 1px solid var(--border); }
+
+/* Fax-Knopf: .btn-primary .btn-sm .owl-glow aus der Vorlage, nur Lage hier */
+#addon-fax-link { box-shadow: none; }
+
+/* Sanftes Einblenden des Inhalts (Keyframes aus owl-motion.css) */
+.v-main > * { animation: owl-fade-up .6s var(--ease) both; }
