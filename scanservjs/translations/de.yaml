@@ -29,6 +29,9 @@ configuration:
   output_dir:
     name: scanservjs-Ausgabeordner
     description: Dauerhafter Ordner fuer fertige Scans (Web-UI und Brother-Tasten). Leer = im Container, weg nach Neustart.
+  single_sheet_pipelines:
+    name: Einzelblatt-Pipelines
+    description: "Zeigt in der Web-UI die Formate 'PDF Einzelblaetter'. Damit wird jede Seite eines ADF-Stapels ein eigenes Paperless-Dokument. Standard: an."
   brother_enable:
     name: Brother-Unterstuetzung aktivieren
     description: Aktiviert die optionale Brother-brscan4-Logik.
