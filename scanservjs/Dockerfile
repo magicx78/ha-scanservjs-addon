@@ -15,7 +15,14 @@ RUN apt-get update \
     && if [ -f /etc/ImageMagick-6/policy.xml ]; then \
          sed -i 's|<policy domain="coder" rights="none" pattern="PDF"|<policy domain="coder" rights="read\|write" pattern="PDF"|g' /etc/ImageMagick-6/policy.xml; \
          sed -i -E 's|(<policy domain="resource" name="memory" value=)"[^"]*"|\1"1GiB"|; s|(<policy domain="resource" name="map" value=)"[^"]*"|\1"2GiB"|; s|(<policy domain="resource" name="disk" value=)"[^"]*"|\1"8GiB"|' /etc/ImageMagick-6/policy.xml; \
-       fi
+         # ImageMagick ab 6.9.11.60+dfsg-1.6+deb12u15 setzt die Regel "@*" durch.
+         # Alle scanservjs-PDF-Pipelines nutzen "convert @- scan-0000.pdf"
+         # (Dateiliste von stdin) und scheitern sonst. Nur diese Regel abschalten.
+         sed -i -E 's|^([[:space:]]*)<policy domain="path" rights="none" pattern="@\*"[[:space:]]*/>|\1<!-- addon: fuer scanservjs-Pipelines (convert @-) freigegeben: <policy domain="path" rights="none" pattern="@*"/> -->|' /etc/ImageMagick-6/policy.xml; \
+       fi \
+    && cd /tmp && convert -size 8x8 xc:white addon-check.tif \
+    && echo addon-check.tif | convert @- addon-check.pdf \
+    && rm -f addon-check.tif addon-check.pdf
 
 RUN curl -fsSL -o /tmp/bashio.tar.gz "https://github.com/hassio-addons/bashio/archive/${BASHIO_VERSION}.tar.gz" \
     && mkdir -p /tmp/bashio \
