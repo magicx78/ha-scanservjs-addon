@@ -8,7 +8,48 @@ Was ich getan habe:
 - kein Fax empfangen oder gesendet
 - keine Brother-Windows-Software heruntergeladen
 
-## 1. Ergebnis in Kürze
+## 0. Nachtrag 2026-11-30: Protokoll aus der Brother-Windows-Software ermittelt
+
+Quelle:
+- Brother-Komplettpaket `Y17C_C1_ULWL_PP-inst-L1.exe` von download.brother.com: 520.431.320 Bytes, SHA256 `4a633a36026d7ce28d66e0db2b44ef87e904d1443c46c535e70171bddb7e9d6a`.
+- Darin steckt `setup/Install/Msi/PCFaxReceive.msi`. Ich habe es nur entpackt, nichts ausgeführt.
+- Die Programme sind .NET-Assemblies (`BRNETWORK.DLL`, `BRPCFAX.DLL`, `BRENGINEPROCESS.EXE`, `PCFAXRX.EXE`, Version 1.4.4.0). Ich habe sie mit ILSpy (`ilspycmd` 8.2, im Docker-Image des .NET SDK) dekompiliert.
+- Am Gerät habe ich nichts geändert.
+
+### Registrierung (SNMP)
+- SNMP-**SET**, Community `internal` (Brother-Standard für SET; GET nutzt `public`). Auch brscan-skey arbeitet so.
+- OID `1.3.6.1.4.1.2435.2.3.9.2.101.2.12.3.0` (brNetRegisterPcFaxInfo), Typ OctetString:
+  `TYPE=BR;BUTTON=PCFAX;USER="<PC-Name>";HOST=<PC-IP>:54926;APPNUM=2;DURATION=360;`
+- Die Windows-Software wiederholt den SET **alle 10 s**, solange sie gerade nicht empfängt.
+- Abmelden: derselbe Text mit `DURATION=0`.
+- Hinweis: Am Bedienfeld lassen sich mehrere registrierte PCs auswählen. Erkannt wird der PC an `USER`.
+
+### Benachrichtigung (UDP)
+- Der PC lauscht auf **UDP 54926**.
+- Wenn ein Fax ansteht, schickt das Gerät dorthin ein UDP-Paket, das die IP des PCs enthält.
+- Danach verbindet sich der PC per **TCP mit Port 54923** am Gerät.
+
+### Datenübertragung (TCP 54923): Faxmodem Class 2 mit Brother-Erweiterungen
+Das Gerät verhält sich wie ein Faxmodem nach EIA-578 (Class 2, `ClassType=Two`). Ablauf beim Netzwerkempfang, gekürzt aus `ClassTwo.cs` und `ClassTwoBr.cs`:
+
+1. Auf das Netzwerk-OK des Geräts warten.
+2. `AT+BRFAXCHARCODE` (Antwort MBS oder UTF8), dann `AT+BR2015APLISUPPORT` (Antwort OK1).
+3. Kennung abfragen: `AT+BRSTATIONIDNAMECHARCODE`, `AT+BRSTATIONIDNAMEDATA`, `AT+BRSTATIONIDFAXNUMBER`.
+4. `AT+BRFAXQUERY000`. Antwort OK1: es liegt nichts vor. Antwort OK2: es liegen Faxe vor. Dann `AT+BRFAXSTART000`.
+5. Auf `RING` warten. Danach Datum und Zeit des Empfangs (`AT+BRFAXRECEIVEDATEANDTIME`, Antwort `OK[YYYYMMDDHHmm]`), `AT+BRTIMEZONE` und Absender (`AT+BRFAXFROMNAMECHARCODE`, `AT+BRFAXFROMDATA`).
+6. Class-2-Empfang:
+   - Vorbereitung: `AT+FCR=1`, `AT+FBOR=1`, `AT+FDIS=1,5,…,2,0,0,0,2`.
+   - Annehmen: `ATA` (Antworten `+FCON`, `+FTSI:`, `+FDCS:`), dann `AT+FDR` bis `CONNECT`.
+   - Der PC sendet DC2 (0x12). Danach kommen die Seitendaten: T.4 (MH/MR), DLE-maskiert, Ende mit DLE ETX.
+   - `+FET:`/`+FPTS:` je Seite. Danach `AT+FDR` für die nächste Seite oder `+FHNG:` am Ende.
+7. Abschluss: `ATH0`, dann wieder auf `RING` bzw. die nächste UDP-Benachrichtigung warten.
+8. Abschalten: `AT+BRFAXRECEIVEOFF0000`.
+
+Die Seiten lassen sich mit `fax2tiff` (libtiff-tools, schon im Image) in TIFF umwandeln und dann in PDF.
+
+**Damit ist ein Nachbau ohne Windows-VM und ohne Mitschnitt möglich.** Weg A und Weg B (Abschnitt 5) braucht es nicht mehr. Offen bleibt nur die Prüfung am echten Gerät.
+
+## 1. Ergebnis in Kürze (Stand vor dem Nachtrag)
 
 - Das Gerät **unterstützt PC-Fax-Empfang über das Netzwerk**, und die Funktion ist eingeschaltet (SNMP, siehe Abschnitt 3).
 - Der Mechanismus ähnelt dem der Scan-Tasten (brscan-skey). Ein PC meldet sich per **SNMP-SET** am Gerät an, es gibt dafür ein eigenes Register-OID. Für PC-Fax ist laut Brother **UDP-Port 54926** vorgesehen.
