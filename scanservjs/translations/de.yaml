@@ -119,6 +119,9 @@ configuration:
   datenfresser_path:
     name: Datenfresser-Inbox
     description: "Zielordner fuer die zusaetzliche Kopie. Standard: /share/datenfresser/inbox"
+  ui_theme:
+    name: Design der Oberflaeche
+    description: "owl = Design von IoT OWL IT (dunkel, Akzentfarben, dezente Animationen, Schriften lokal). standard = Oberflaeche wie ausgeliefert. Funktion und Bedienung sind in beiden gleich. Standard: owl."
   fax_enable:
     name: Fax senden
     description: "Installiert CUPS und den Brother-PC-FAX-Treiber (brmfcfaxdrv) und zeigt die Seite 'Fax' (Link unten rechts in der Web-UI). Braucht brother_scanner_ip. Jede Sendung wird vorher bestaetigt; eine Kopie geht nach copy_scans_to. Standard: aus."

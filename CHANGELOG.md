@@ -1,5 +1,12 @@
 # Changelog
 
+## [scanservjs 1.8.0] - 2026-11-30
+
+### Added
+- **Design „IoT OWL“:** Neue Option `ui_theme` (`owl` oder `standard`, Standard `owl`). Die Fax-Seite ist vollstaendig im Owl-Design (Abschnitts-Labels „01 · …“, Status-Punkte fuer Senden/Empfang/Drucker, Knoepfe wie btn-primary/btn-ghost). Die scanservjs-Oberflaeche bekommt ein zusaetzliches CSS-Theme ueber die Vuetify-Farbvariablen, ohne Aenderung an Logik oder Bundle.
+- Animationen nur per CSS (transform/opacity), abschaltbar ueber `prefers-reduced-motion` und den Schalter „Animationen aus“ auf der Fax-Seite. Hintergrund-Effekte fangen keine Klicks ab.
+- Schriften lokal (Barlow und JetBrains Mono: OFL 1.1, Syncopate: Apache 2.0), keine externen Anfragen. Mit `standard` sieht alles aus wie in 1.7.0.
+
 ## [scanservjs 1.7.0] - 2026-11-30
 
 ### Added
