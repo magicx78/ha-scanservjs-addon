@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Fax senden</title>
+<title>Fax</title>
 <style>
   :root { color-scheme: light dark; --bg:#fafafa; --fg:#212121; --muted:#666; --card:#fff; --line:#ddd; --accent:#1976d2; --err:#c62828; --ok:#2e7d32; }
   @media (prefers-color-scheme: dark) { :root { --bg:#121212; --fg:#eee; --muted:#aaa; --card:#1e1e1e; --line:#333; --accent:#64b5f6; --err:#ef9a9a; --ok:#a5d6a7; } }
@@ -25,10 +25,15 @@
 </style>
 </head>
 <body>
-<header><a href="../">&larr; Scannen</a><h1>Fax senden</h1></header>
+<header><a href="../">&larr; Scannen</a><h1>Fax</h1></header>
 <main>
-  <section>
-    <h2>Dokument</h2>
+  <section id="rx" hidden>
+    <h2>Empfangene Faxe</h2>
+    <div class="muted" id="rx-status">…</div>
+    <table><thead><tr><th>Datei</th><th>Empfangen</th><th>Größe</th></tr></thead><tbody id="rx-list"></tbody></table>
+  </section>
+  <section id="tx">
+    <h2>Fax senden: Dokument</h2>
     <div class="row">
       <label><input type="radio" name="src" value="list" checked> aus der Dateiliste</label>
       <label><input type="radio" name="src" value="upload"> Datei hochladen</label>
@@ -90,11 +95,33 @@
     try {
       const s = await json(await fetch(api('status')));
       $('queue').textContent = `${s.queue.ok ? '' : 'FEHLER: '}${s.queue.text}${s.jobs.length ? `\n\nAuftraege:\n${s.jobs.join('\n')}` : ''}`;
-      $('copyto').textContent = s.copyTo ? `Kopie gesendeter Faxe nach: ${s.copyTo}` : 'Keine Kopie (copy_scans_to ist leer).';
+      $('copyto').textContent = s.copyTo ? `Kopie gesendeter und empfangener Faxe nach: ${s.copyTo}` : 'Keine Kopie (copy_scans_to ist leer).';
+      $('tx').hidden = !s.sendEnabled;
+      const r = s.receive || {};
+      $('rx').hidden = !r.enabled;
+      if (r.enabled) {
+        const parts = [];
+        parts.push(r.registered ? `Am Gerät angemeldet als „${r.name}“ (zuletzt ${new Date(r.lastRegister).toLocaleTimeString('de-DE')})` : `Nicht angemeldet${r.registerError ? `: ${r.registerError}` : ''}`);
+        if (r.init) parts.push(r.init === 'ok' ? 'Gerät nimmt PC-Fax-Empfang an' : `Gerät: ${r.init}`);
+        if (r.receiving) parts.push('Empfang läuft …');
+        $('rx-status').textContent = parts.join(' · ');
+        const rb = $('rx-list'); rb.innerHTML = '';
+        if (!s.received.length) {
+          const tr = document.createElement('tr'); const td = document.createElement('td');
+          td.colSpan = 3; td.textContent = 'Noch keine Faxe empfangen.'; tr.append(td); rb.append(tr);
+        }
+        s.received.forEach(f => {
+          const tr = document.createElement('tr');
+          const a = document.createElement('a'); a.href = api(`received/${encodeURIComponent(f.name)}`); a.target = '_blank'; a.textContent = f.name;
+          const td = document.createElement('td'); td.append(a); tr.append(td);
+          [new Date(f.mtime).toLocaleString('de-DE'), `${Math.round(f.size / 1024)} KB`].forEach(v => { const c = document.createElement('td'); c.textContent = v; tr.append(c); });
+          rb.append(tr);
+        });
+      }
       const tb = $('log'); tb.innerHTML = '';
       s.log.forEach(e => {
         const tr = document.createElement('tr');
-        [new Date(e.time).toLocaleString('de-DE'), e.event, e.number || '', e.pages || '', [e.source, e.message, e.job].filter(Boolean).join(' | ')]
+        [new Date(e.time).toLocaleString('de-DE'), e.event, e.number || '', e.pages || '', [e.source, e.file, e.message, e.job].filter(Boolean).join(' | ')]
           .forEach(v => { const td = document.createElement('td'); td.textContent = v; tr.append(td); });
         tb.append(tr);
       });
@@ -132,7 +159,7 @@
     }
   });
 
-  loadFiles(); loadStatus(); setInterval(loadStatus, 15000);
+  loadStatus().then(() => { if (!$('tx').hidden) loadFiles(); }); setInterval(loadStatus, 15000);
 })();
 </script>
 </body>

@@ -179,7 +179,18 @@ With `fax_enable: true` (default off) the add-on installs CUPS (unix socket only
 3. Enter the fax number. Allowed: digits, a leading `+` (becomes `00`) and separators. Emergency and service numbers (110, 112, 115, ...) are blocked.
 4. Confirm the dialog "Fax an ... mit N Seiten senden?". Each click sends exactly once; a second request with the same confirmation is refused.
 
-The page shows the queue status, recent CUPS jobs and the add-on fax log (`/data/fax/fax-log.jsonl`). A copy of every sent PDF goes to `copy_scans_to` as `fax_gesendet_<time>_<number>.pdf`, so Paperless archives it. Receiving faxes is not supported yet (see `docs/fax-empfang-protokoll.md`).
+The page shows the queue status, recent CUPS jobs and the add-on fax log (`/data/fax/fax-log.jsonl`). A copy of every sent PDF goes to `copy_scans_to` as `fax_gesendet_<time>_<number>.pdf`, so Paperless archives it.
+
+### Receiving faxes (Brother MFC, optional)
+
+With `fax_receive_enable: true` (default off) the add-on acts as a Brother "PC-Fax Receive" client on the network (own implementation of the protocol, see `docs/fax-empfang-protokoll.md`; no Brother software is used for receiving). It needs `brother_scanner_ip` and works independently of `fax_enable`.
+
+- It registers itself on the device every 10 s via SNMP as `fax_receive_name` (default `HA-Fax`, 1-15 characters) and deregisters on stop.
+- When a fax is waiting, the device notifies the add-on (UDP 54926) and the add-on fetches the pages over TCP 54923.
+- The pages are converted to one PDF and placed atomically in `copy_scans_to` as `fax_empfangen_<time>_<sender>.pdf`. The last 30 are also kept in `/data/fax/received` and listed on the **Fax** page.
+- Broken transfers never land in `copy_scans_to`; their raw data goes to `/data/fax/failed` and the error to the fax log.
+
+The add-on does **not** change the receive mode on the device. Set it once on the MFC: in the fax receive settings choose *PC-Fax Receive* (on many models under *Memory Receive*), then choose `fax_receive_name` as the PC (it appears there while the add-on runs). Leave *Backup Print* on if the device should still print a copy. `fax_receive_host_ip` is only needed if the automatically detected IP of the HA host is wrong.
 
 ### Presets (quick start)
 
