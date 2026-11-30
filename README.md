@@ -181,6 +181,16 @@ With `fax_enable: true` (default off) the add-on installs CUPS (unix socket only
 
 The page shows the queue status, recent CUPS jobs and the add-on fax log (`/data/fax/fax-log.jsonl`). A copy of every sent PDF goes to `copy_scans_to` as `fax_gesendet_<time>_<number>.pdf`, so Paperless archives it.
 
+### Fax as a network printer "HA-Fax" (optional)
+
+With `fax_enable: true` and `fax_printer_enable: true` (default off) the add-on offers a printer **HA-Fax** in the LAN (IPP Everywhere / AirPrint, no driver needed on Windows 10/11, macOS, iPhone/iPad, Android). It is announced via mDNS/DNS-SD on port `fax_printer_port` (default 631; the add-on refuses to start the printer if the port is taken).
+
+- The printer never sends by itself. Each print job is handed to the fax module as PDF.
+- **Number in the document name:** if the job/document name contains `Fax <number>` (also `Telefax`, `Fax-Nr.`, `Faxnummer:`, `Fax an`; the number starts with `0` or `+`, at least 6 digits, separators space - / ( ) allowed), exactly one fax is sent to it, e.g. `Fax 0521 9323713 Rechnung`. Without the word "Fax" nothing is sent automatically. Dots are not separators, so dates are never taken as numbers.
+- **No, several or an invalid number:** the job waits under **Wartende Faxe** on the Fax page (preview, number field, confirm, send or discard) and Home Assistant shows a notification. Waiting jobs are deleted after `fax_printer_wait_hours` (default 24).
+- A copy of every sent fax goes to `copy_scans_to` as before.
+- Access: only from local networks; the internal queue `BRFAX`, administration and cancelling jobs are only possible inside the add-on.
+
 ### Receiving faxes (Brother MFC, optional)
 
 With `fax_receive_enable: true` (default off) the add-on acts as a Brother "PC-Fax Receive" client on the network (own implementation of the protocol, see `docs/fax-empfang-protokoll.md`; no Brother software is used for receiving). It needs `brother_scanner_ip` and works independently of `fax_enable`.

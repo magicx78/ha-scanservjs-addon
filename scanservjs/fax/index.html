@@ -21,12 +21,21 @@
   .msg { margin-top:12px; white-space:pre-wrap; } .err { color:var(--err); } .ok { color:var(--ok); }
   table { width:100%; border-collapse:collapse; font-size:13px; } td, th { text-align:left; padding:4px 6px; border-bottom:1px solid var(--line); vertical-align:top; }
   pre { white-space:pre-wrap; font-size:12px; margin:0; }
+  .job { border-top:1px solid var(--line); padding:10px 0; } .job:first-child { border-top:0; }
+  .job .actions { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+  .job .actions input { flex:1 1 200px; width:auto; }
+  .job button { margin-top:6px; } button.secondary { background:transparent; color:var(--accent); border:1px solid var(--accent); }
   .row { display:flex; gap:16px; flex-wrap:wrap; } .row > label { font-weight:normal; display:flex; gap:6px; align-items:center; margin:0; }
 </style>
 </head>
 <body>
 <header><a href="../">&larr; Scannen</a><h1>Fax</h1></header>
 <main>
+  <section id="wait" hidden>
+    <h2>Wartende Faxe (Drucker HA-Fax)</h2>
+    <div class="muted" id="wait-info"></div>
+    <div id="wait-list"></div>
+  </section>
   <section id="rx" hidden>
     <h2>Empfangene Faxe</h2>
     <div class="muted" id="rx-status">…</div>
@@ -97,6 +106,7 @@
       $('queue').textContent = `${s.queue.ok ? '' : 'FEHLER: '}${s.queue.text}${s.jobs.length ? `\n\nAuftraege:\n${s.jobs.join('\n')}` : ''}`;
       $('copyto').textContent = s.copyTo ? `Kopie gesendeter und empfangener Faxe nach: ${s.copyTo}` : 'Keine Kopie (copy_scans_to ist leer).';
       $('tx').hidden = !s.sendEnabled;
+      renderWaiting(s.printer || {});
       const r = s.receive || {};
       $('rx').hidden = !r.enabled;
       if (r.enabled) {
@@ -126,6 +136,55 @@
         tb.append(tr);
       });
     } catch (e) { $('queue').textContent = `Status nicht abrufbar: ${e.message}`; }
+  }
+
+  // Wartende Druckauftraege: nur neu zeichnen, wenn sich die Liste aendert,
+  // damit eine angefangene Nummer nicht beim Aktualisieren verloren geht.
+  let waitingKey = '';
+  function renderWaiting(p) {
+    $('wait').hidden = !p.enabled;
+    if (!p.enabled) return;
+    $('wait-info').textContent = `Druckaufträge ohne gültige Nummer im Dokumentnamen warten hier ${p.waitHours} Stunden, danach werden sie gelöscht.`;
+    const key = p.waiting.map(w => w.id).join(',');
+    if (key === waitingKey) return;
+    waitingKey = key;
+    const box = $('wait-list'); box.innerHTML = '';
+    if (!p.waiting.length) { box.textContent = 'Keine wartenden Aufträge.'; return; }
+    p.waiting.forEach(w => {
+      const div = document.createElement('div'); div.className = 'job';
+      const head = document.createElement('div');
+      const b = document.createElement('strong'); b.textContent = w.title || w.id; head.append(b);
+      const meta = document.createElement('div'); meta.className = 'muted';
+      meta.textContent = `${w.pages} Seite${w.pages === 1 ? '' : 'n'} · gedruckt ${new Date(w.created).toLocaleString('de-DE')}${w.user ? ` von ${w.user}` : ''} · läuft ab ${new Date(w.expires).toLocaleString('de-DE')}\n${w.reason}`;
+      meta.style.whiteSpace = 'pre-wrap';
+      const view = document.createElement('a'); view.href = api(`waiting/${encodeURIComponent(w.id)}/pdf`); view.target = '_blank'; view.textContent = 'Vorschau (PDF)';
+      const actions = document.createElement('div'); actions.className = 'actions';
+      const nr = document.createElement('input'); nr.type = 'text'; nr.inputMode = 'tel'; nr.autocomplete = 'off'; nr.placeholder = 'Faxnummer';
+      const go = document.createElement('button'); go.textContent = 'Senden …';
+      const drop = document.createElement('button'); drop.textContent = 'Verwerfen'; drop.className = 'secondary';
+      const out = document.createElement('div'); out.className = 'msg';
+      actions.append(nr, go, drop);
+      div.append(head, meta, view, actions, out);
+      box.append(div);
+      const say = (t, c) => { out.textContent = t; out.className = `msg ${c || ''}`; };
+      go.addEventListener('click', async () => {
+        if (busy) return;
+        busy = true; go.disabled = drop.disabled = true; say('Wird vorbereitet …');
+        try {
+          const prep = await json(await fetch(api(`waiting/${encodeURIComponent(w.id)}/prepare`), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ number: nr.value }) }));
+          if (!confirm(`Fax an ${prep.number} mit ${prep.pages} Seite${prep.pages === 1 ? '' : 'n'} senden?\n\nDokument: ${w.title || w.id}`)) { say('Abgebrochen, nichts gesendet.'); return; }
+          say('Wird gesendet …');
+          const r = await json(await fetch(api('send'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: prep.token, number: prep.number }) }));
+          say(r.message, 'ok'); waitingKey = '';
+        } catch (e) { say(e.message, 'err'); } finally { busy = false; go.disabled = drop.disabled = false; loadStatus(); }
+      });
+      drop.addEventListener('click', async () => {
+        if (busy || !confirm(`„${w.title || w.id}“ verwerfen? Es wird nichts gesendet.`)) return;
+        busy = true;
+        try { const r = await json(await fetch(api(`waiting/${encodeURIComponent(w.id)}/discard`), { method: 'POST' })); say(r.message, 'ok'); waitingKey = ''; }
+        catch (e) { say(e.message, 'err'); } finally { busy = false; loadStatus(); }
+      });
+    });
   }
 
   $('send').addEventListener('click', async () => {

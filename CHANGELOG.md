@@ -1,5 +1,12 @@
 # Changelog
 
+## [scanservjs 1.7.0] - 2026-11-30
+
+### Added
+- **Fax als Netzwerkdrucker „HA-Fax“:** Neue Option `fax_printer_enable` (Standard aus, braucht `fax_enable`), dazu `fax_printer_port` (Standard 631), `fax_printer_wait_hours` (Standard 24) und `fax_printer_host_ip` (optional). CUPS stellt die Warteschlange HA-Fax im LAN bereit (IPP Everywhere/AirPrint, Bekanntgabe per mDNS mit `python3-zeroconf`, Untertyp `_universal` fuer iPhone/iPad). Das Backend `faxinbox` sendet nicht selbst, sondern uebergibt das PDF an das Fax-Modul.
+- Steht im Dokumentnamen `Fax <Nummer>`, wird genau einmal an diese Nummer gesendet (gleiche Pruefung wie auf der Fax-Seite, Kopie nach `copy_scans_to`). Ohne, mit mehreren oder mit ungueltiger Nummer wartet der Auftrag unter „Wartende Faxe“ auf der Fax-Seite (Vorschau, Nummer, Bestaetigung, Senden oder Verwerfen) und HA zeigt eine Benachrichtigung. Nach Ablauf der Wartezeit wird er geloescht.
+- Zugriff nur aus lokalen Netzen; `BRFAX`, Verwaltung und Abbrechen von Auftraegen nur innerhalb des Addons. Ist der Port belegt, bleibt der Drucker aus.
+
 ## [scanservjs 1.6.0] - 2026-11-30
 
 ### Added
