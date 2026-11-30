@@ -4,7 +4,7 @@ set -euo pipefail
 CONFIG_PATH="/data/options.json"
 DELIMITER="${DELIMITER:-;}"
 APP_DIR="${APP_DIR:-}"
-RUNTIME_REVISION="2026-11-30-r30"
+RUNTIME_REVISION="2026-11-30-r31"
 DEVICE_CACHE_DIR="/data/scanservjs"
 BROTHER_DEB_CACHE_DIR="/data/brother-cache"
 
@@ -375,6 +375,7 @@ write_brother_button_env() {
   {
     write_shell_var "COPY_SCANS_TO" "${COPY_SCANS_TO:-}"
     write_shell_var "BROTHER_BUTTON_OUTPUT_DIR" "${output_dir}"
+    write_shell_var "BROTHER_SCAN_SOURCE" "${BROTHER_SCAN_SOURCE:-ADF}"
     write_shell_var "BROTHER_BUTTON_DEFAULT_RESOLUTION" "${BROTHER_BUTTON_DEFAULT_RESOLUTION:-300}"
     write_shell_var "BROTHER_BUTTON_SCAN_FORMAT" "${BROTHER_BUTTON_SCAN_FORMAT:-jpeg}"
     write_shell_var "BROTHER_IMAGE_OUTPUT_FORMAT" "${BROTHER_IMAGE_OUTPUT_FORMAT:-jpg}"
@@ -390,6 +391,8 @@ write_brother_button_env() {
     write_shell_var "BROTHER_DEFAULT_DEVICE" "${default_device}"
     write_shell_var "BROTHER_SCANNER_NAME" "${scanner_name}"
     write_shell_var "SUPERVISOR_TOKEN" "${SUPERVISOR_TOKEN:-}"
+    write_shell_var "DATENFRESSER_ENABLED" "${DATENFRESSER_ENABLED:-false}"
+    write_shell_var "DATENFRESSER_INBOX" "${DATENFRESSER_INBOX:-}"
   } > "$env_file"
 
   chmod 600 "$env_file"
@@ -593,9 +596,20 @@ configure_brscan_skey() {
   log "brscan-skey config: eth=${iface:-<leer>} ip_address=${source_ip:-<leer>}"
 }
 
+# Laeuft der brscan-skey-Daemon? Ohne pgrep (procps fehlt im Image) ueber /proc.
+brscan_skey_running() {
+  local cmd pid_dir
+  for pid_dir in /proc/[0-9]*; do
+    cmd="$(tr '\0' ' ' < "${pid_dir}/cmdline" 2>/dev/null || true)"
+    case "${cmd}" in
+      *brscan-skey-exe*) return 0 ;;
+    esac
+  done
+  return 1
+}
+
 start_brscan_skey() {
   local skey_bin=""
-  local skey_proc="brscan-skey-exe"
   if command -v brscan-skey >/dev/null 2>&1; then
     skey_bin="$(command -v brscan-skey)"
   elif [[ -x /opt/brother/scanner/brscan-skey/brscan-skey ]]; then
@@ -605,7 +619,7 @@ start_brscan_skey() {
     return 0
   fi
 
-  if pgrep -x "$skey_proc" >/dev/null 2>&1 || pgrep -x brscan-skey >/dev/null 2>&1; then
+  if brscan_skey_running; then
     log "brscan-skey laeuft bereits"
     return 0
   fi
@@ -613,7 +627,7 @@ start_brscan_skey() {
   "${skey_bin}" >/tmp/brscan-skey.log 2>&1 &
   sleep 1
 
-  if pgrep -x "$skey_proc" >/dev/null 2>&1 || pgrep -x brscan-skey >/dev/null 2>&1; then
+  if brscan_skey_running; then
     log "brscan-skey gestartet"
   else
     log "brscan-skey Prozesspruefung uneindeutig; Frontpanel-Funktion kann trotzdem verfuegbar sein"
@@ -778,7 +792,7 @@ brother_device_list() {
 
 main() {
   export SANED_NET_HOSTS AIRSCAN_DEVICES SCANIMAGE_LIST_IGNORE DEVICES OCR_LANG COPY_SCANS_TO
-  export BROTHER_BUTTON_OUTPUT_DIR_OVERRIDE
+  export BROTHER_BUTTON_OUTPUT_DIR_OVERRIDE BROTHER_SCAN_SOURCE DATENFRESSER_ENABLED DATENFRESSER_INBOX
   export BROTHER_BUTTON_DEFAULT_RESOLUTION BROTHER_BUTTON_SCAN_FORMAT BROTHER_BUTTON_SCAN_ARGS_FILE BROTHER_BUTTON_SCAN_ARGS_EMAIL
   export BROTHER_IMAGE_OUTPUT_FORMAT BROTHER_OCR_OUTPUT_FORMAT
   export BROTHER_COPY_FILE_TO_TARGET BROTHER_COPY_EMAIL_TO_TARGET BROTHER_COPY_IMAGE_TO_TARGET BROTHER_COPY_OCR_TO_TARGET
@@ -803,6 +817,16 @@ main() {
   local generic_scanner_ip
   generic_scanner_ip="$(opt '.generic_scanner_ip // ""')"
   BROTHER_BUTTON_OUTPUT_DIR_OVERRIDE="$(opt '.brother_button_output_dir // ""')"
+  BROTHER_SCAN_SOURCE="$(opt '.brother_scan_source // "ADF"')"
+  case "${BROTHER_SCAN_SOURCE}" in
+    FB|ADF) ;;
+    *) BROTHER_SCAN_SOURCE="ADF" ;;
+  esac
+  # Kopie der Tastenscans in die Datenfresser-Inbox nur auf ausdruecklichen
+  # Wunsch (der Datenfresser gehoert zu scanservjs-ai). jq: "// x" wuerde ein
+  # gesetztes false ueberschreiben, daher explizit auf null pruefen.
+  DATENFRESSER_ENABLED="$(opt 'if .datenfresser_enabled == null then false else .datenfresser_enabled end')"
+  DATENFRESSER_INBOX="$(opt '.datenfresser_path // "/share/datenfresser/inbox"')"
   BROTHER_BUTTON_DEFAULT_RESOLUTION="$(opt '.brother_button_default_resolution // 300')"
   BROTHER_BUTTON_SCAN_FORMAT="$(opt '.brother_button_scan_format // "jpeg"')"
   BROTHER_IMAGE_OUTPUT_FORMAT="$(opt '.brother_image_output_format // "jpg"')"
@@ -920,6 +944,11 @@ main() {
     install_brother_button_scripts
     write_brother_button_env "$bname"
 
+    # "brscan-skey -l" listet nur, solange KEIN Daemon laeuft (Lockfile in
+    # /tmp); nach dem Start ist die Liste immer leer. Daher vorher aufrufen.
+    if command -v brscan-skey >/dev/null 2>&1 && ! brscan_skey_running; then
+      log_cmd_output_timeout "brscan-skey -l" 5 brscan-skey -l
+    fi
     start_brscan_skey
   else
     log "Brother Support deaktiviert"
@@ -955,9 +984,6 @@ main() {
 
   if command -v brsaneconfig4 >/dev/null 2>&1; then
     log_cmd_output_timeout "brsaneconfig4 -q" 5 brsaneconfig4 -q
-  fi
-  if command -v brscan-skey >/dev/null 2>&1; then
-    log_cmd_output_timeout "brscan-skey -l" 5 brscan-skey -l
   fi
   ensure_snmp_runtime_dirs
   if [[ "$fast_brother" == "true" ]]; then

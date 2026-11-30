@@ -71,12 +71,15 @@ configuration:
   brother_button_output_dir:
     name: Brother button output directory
     description: Optional output directory for Brother button scans. Empty uses the scanservjs data folder (visible in the Files tab).
+  brother_scan_source:
+    name: Brother button scan source (flatbed/ADF)
+    description: "ADF = try the document feeder first and merge all pages into one PDF; if the feeder is empty, one page is scanned from the flatbed. FB = always one flatbed page. Default: ADF."
   brother_button_default_resolution:
     name: Brother default resolution (DPI)
     description: "Default DPI for Brother button scans when no profile resolution is set. OCR recommendation: 300 (use 600 only for very small text)."
   brother_button_scan_format:
     name: Brother button scan format
-    description: Output format used by Brother Scan to File and Scan to Email button actions, for example jpeg or png. For paperless setups, 300dpi and compact formats are usually best.
+    description: "Format for Scan to File/Email: jpeg, png, tiff or pdf. Only used without skey-scanimage (otherwise always TIF, converted afterwards)."
   brother_image_output_format:
     name: Brother image output format
     description: Output format for Brother Scan to Image (native, jpg, pdf, tiff).
@@ -107,3 +110,9 @@ configuration:
   brother_trigger_ocr_webhook_id:
     name: Brother OCR webhook ID
     description: Optional Home Assistant webhook ID triggered by the Brother Scan to OCR button.
+  datenfresser_enabled:
+    name: Also copy button scans to the Datenfresser inbox
+    description: "Only useful with scanservjs-ai. Default: off."
+  datenfresser_path:
+    name: Datenfresser inbox
+    description: "Target folder for the extra copy. Default: /share/datenfresser/inbox"

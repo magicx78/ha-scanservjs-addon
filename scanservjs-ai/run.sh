@@ -4,7 +4,7 @@ set -euo pipefail
 CONFIG_PATH="/data/options.json"
 DELIMITER="${DELIMITER:-;}"
 APP_DIR="${APP_DIR:-}"
-RUNTIME_REVISION="2026-03-17-r35"
+RUNTIME_REVISION="2026-11-30-r36"
 AI_SCRIPTS_DIR="/opt/paperless-ai"
 AI_CONFIG_FILE="${AI_SCRIPTS_DIR}/config.yaml"
 PROMPT_DIR="/share/scanservjs-ai"
@@ -402,6 +402,7 @@ write_brother_button_env() {
     write_shell_var "BROTHER_SCANNER_NAME" "${scanner_name}"
     write_shell_var "SUPERVISOR_TOKEN" "${SUPERVISOR_TOKEN:-}"
     write_shell_var "DATENFRESSER_INBOX" "$(jq -r '.datenfresser_path // "/share/datenfresser/inbox"' "${CONFIG_PATH}")"
+    write_shell_var "DATENFRESSER_ENABLED" "$(jq -r 'if .datenfresser_enabled == null then true else .datenfresser_enabled end' "${CONFIG_PATH}")"
   } > "$env_file"
 
   chmod 600 "$env_file"
@@ -586,9 +587,20 @@ configure_brscan_skey() {
   log "brscan-skey config: eth=${iface:-<leer>} ip_address=${source_ip:-<leer>}"
 }
 
+# Laeuft der brscan-skey-Daemon? Ohne pgrep (procps fehlt im Image) ueber /proc.
+brscan_skey_running() {
+  local cmd pid_dir
+  for pid_dir in /proc/[0-9]*; do
+    cmd="$(tr '\0' ' ' < "${pid_dir}/cmdline" 2>/dev/null || true)"
+    case "${cmd}" in
+      *brscan-skey-exe*) return 0 ;;
+    esac
+  done
+  return 1
+}
+
 start_brscan_skey() {
   local skey_bin=""
-  local skey_proc="brscan-skey-exe"
   if command -v brscan-skey >/dev/null 2>&1; then
     skey_bin="$(command -v brscan-skey)"
   elif [[ -x /opt/brother/scanner/brscan-skey/brscan-skey ]]; then
@@ -598,7 +610,7 @@ start_brscan_skey() {
     return 0
   fi
 
-  if pgrep -x "$skey_proc" >/dev/null 2>&1 || pgrep -x brscan-skey >/dev/null 2>&1; then
+  if brscan_skey_running; then
     log "brscan-skey laeuft bereits"
     return 0
   fi
@@ -606,7 +618,7 @@ start_brscan_skey() {
   "${skey_bin}" >/tmp/brscan-skey.log 2>&1 &
   sleep 1
 
-  if pgrep -x "$skey_proc" >/dev/null 2>&1 || pgrep -x brscan-skey >/dev/null 2>&1; then
+  if brscan_skey_running; then
     log "brscan-skey gestartet"
   else
     log "brscan-skey Prozesspruefung uneindeutig; Frontpanel-Funktion kann trotzdem verfuegbar sein"
@@ -1134,6 +1146,11 @@ main() {
     install_brother_button_scripts
     write_brother_button_env "$bname"
 
+    # "brscan-skey -l" listet nur, solange KEIN Daemon laeuft (Lockfile in
+    # /tmp); nach dem Start ist die Liste immer leer. Daher vorher aufrufen.
+    if command -v brscan-skey >/dev/null 2>&1 && ! brscan_skey_running; then
+      log_cmd_output_timeout "brscan-skey -l" 5 brscan-skey -l
+    fi
     start_brscan_skey
   else
     log "Brother Support deaktiviert"
@@ -1150,9 +1167,6 @@ main() {
 
   if command -v brsaneconfig4 >/dev/null 2>&1; then
     log_cmd_output_timeout "brsaneconfig4 -q" 5 brsaneconfig4 -q
-  fi
-  if command -v brscan-skey >/dev/null 2>&1; then
-    log_cmd_output_timeout "brscan-skey -l" 5 brscan-skey -l
   fi
   ensure_snmp_runtime_dirs
   log_cmd_output_timeout "scanimage -L" 10 scanimage -L

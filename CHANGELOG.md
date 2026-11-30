@@ -1,5 +1,15 @@
 # Changelog
 
+## [scanservjs 1.3.2 / scanservjs-ai 2.7.1] - 2026-11-30
+
+### Fixed
+- **ADF bei Brother-Tasten war tot (scanservjs):** `BROTHER_SCAN_SOURCE` wurde nie gesetzt, Tastenscans liefen immer als Einzelseite vom Flachbett. Neue Option `brother_scan_source` (`ADF`/`FB`, Standard `ADF`): erst Vorlageneinzug, alle Seiten als ein PDF; ist der Einzug leer, eine Seite vom Flachbett.
+- **Kopie nach `/share/datenfresser/inbox`:** lief bei jedem Tastenscan und legte den Ordner an, auch ohne Datenfresser. Jetzt nur mit `datenfresser_enabled`. scanservjs: neue Optionen `datenfresser_enabled` (Standard aus) und `datenfresser_path`. scanservjs-ai: richtet sich nach dem vorhandenen `datenfresser_enabled` (Standard an, Verhalten unveraendert).
+- **`brscan-skey -l` im Log immer leer:** Der Befehl listet nur, solange kein brscan-skey-Daemon laeuft (Lockfile). Er wird jetzt vor dem Daemon-Start aufgerufen. Die Pruefung, ob der Daemon laeuft, nutzte `pgrep`, das im Image fehlt; jetzt ueber `/proc`.
+
+### Changed
+- `brother_button_scan_format` nimmt nur noch `jpeg`, `jpg`, `png`, `tiff`, `tif`, `pdf` an (vorher beliebiger Text). Unbekannte Werte fallen im Skript auf `jpeg` zurueck.
+
 ## [scanservjs 1.3.1] - 2026-11-30
 
 ### Fixed
