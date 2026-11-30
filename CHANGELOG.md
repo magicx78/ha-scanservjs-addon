@@ -1,5 +1,20 @@
 # Changelog
 
+## [scanservjs 1.3.0] - 2026-11-30
+
+### Fixed
+- **Nie mehr ZIP nach Paperless:** Mehrseitige Web-Scans mit JPG/PNG/TIF-Pipeline wurden als ZIP mit Einzelseiten nach `copy_scans_to` kopiert, das Paperless ignoriert. `afterScan` fuegt die Seiten jetzt zu einem mehrseitigen PDF zusammen (Rueckfall: mehrseitige TIF) und kopiert nur Dateitypen, die Paperless annimmt. Kopie atomar ueber `.name.part` + rename.
+- **Brother-ADF-Stapel verlieren keine Seiten mehr:** Schlug das Zusammenfuegen fehl, wurde bisher nur Seite 1 behalten. Jetzt gemeinsames Skript `merge-pages.sh` (tiffcp/tiff2pdf, seitenweise); bei Fehler bleiben alle Seiten erhalten und nichts wird kopiert. Mehrseitige TIFs werden fuer Paperless zu PDF statt zu `name-0.jpg`, `name-1.jpg`.
+- **scanservjs-Absturz durch EPIPE** (unbehandelter Fehler beim Schreiben an eine Pipeline) beendet den Server nicht mehr.
+- Fehlgeschlagene Treiberinstallation bricht den Addon-Start nicht mehr ab.
+- Timeout-Erkennung in `log_cmd_output_timeout` (Status war immer 0).
+
+### Changed
+- **Schnelleres Scannen/Neu-Scannen:** Neue Option `device_cache` (Standard an) haelt `devices.json` unter `/data/scanservjs`; verworfen bei Konfigurationsaenderung. Neue Option `brother_fast_discovery` (Standard an): im Brother-Modus nur `brother4`-Backend, kein AirScan-Fallback, feste Geraete-ID (`DELIMITER=|`), kein `scanimage -L`.
+- Neue Option `output_dir` (Standard `/share/scanservjs/output`): Scans und Dateiliste ueberleben Neustarts; Brother-Tastenscans landen im selben Ordner.
+- brscan4/brscan-skey-Pakete werden unter `/data/brother-cache` zwischengespeichert; kein `apt-get update` mehr bei jedem Start.
+- Image: `libtiff-tools`; ImageMagick-Grenzen (memory 1GiB, map 2GiB, disk 8GiB) fuer grosse PDF-Pipelines.
+
 ## [2.7.0] - 2026-03-25
 
 ### Added
