@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Fax</title>
+<script>try { if (localStorage.getItem('owl-still') === '1') document.documentElement.classList.add('owl-still'); } catch (e) { /* ohne Speicher */ }</script>
 <style>
   :root { color-scheme: light dark; --bg:#fafafa; --fg:#212121; --muted:#666; --card:#fff; --line:#ddd; --accent:#1976d2; --err:#c62828; --ok:#2e7d32; }
   @media (prefers-color-scheme: dark) { :root { --bg:#121212; --fg:#eee; --muted:#aaa; --card:#1e1e1e; --line:#333; --accent:#64b5f6; --err:#ef9a9a; --ok:#a5d6a7; } }
@@ -25,11 +26,21 @@
   .job .actions { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
   .job .actions input { flex:1 1 200px; width:auto; }
   .job button { margin-top:6px; } button.secondary { background:transparent; color:var(--accent); border:1px solid var(--accent); }
+  .owl-only, .owl-bg { display:none; }
   .row { display:flex; gap:16px; flex-wrap:wrap; } .row > label { font-weight:normal; display:flex; gap:6px; align-items:center; margin:0; }
 </style>
 </head>
 <body>
-<header><a href="../">&larr; Scannen</a><h1>Fax</h1></header>
+<div class="owl-bg" aria-hidden="true"><i></i><i></i><i></i></div>
+<header>
+  <a href="../">&larr; Scannen</a><h1>Fax</h1>
+  <div class="owl-only owl-status" id="owl-status">
+    <span data-k="tx" hidden><i class="dot"></i>Senden</span>
+    <span data-k="rx" hidden><i class="dot teal"></i>Empfang</span>
+    <span data-k="pr" hidden><i class="dot pink"></i>Drucker</span>
+  </div>
+  <label class="owl-only owl-motion"><input type="checkbox" id="owl-still"> Animationen aus</label>
+</header>
 <main>
   <section id="wait" hidden>
     <h2>Wartende Faxe (Drucker HA-Fax)</h2>
@@ -78,6 +89,14 @@
   const msg = (text, cls) => { $('msg').textContent = text; $('msg').className = `msg ${cls || ''}`; };
   let busy = false;
 
+  // Schalter "Animationen aus" (nur im Owl-Theme sichtbar), gemerkt im Browser.
+  const still = $('owl-still');
+  still.checked = document.documentElement.classList.contains('owl-still');
+  still.addEventListener('change', () => {
+    document.documentElement.classList.toggle('owl-still', still.checked);
+    try { localStorage.setItem('owl-still', still.checked ? '1' : '0'); } catch (e) { /* ohne Speicher */ }
+  });
+
   document.querySelectorAll('input[name=src]').forEach(r => r.addEventListener('change', () => {
     const upload = document.querySelector('input[name=src]:checked').value === 'upload';
     $('src-list').hidden = upload; $('src-upload').hidden = !upload;
@@ -108,6 +127,8 @@
       $('tx').hidden = !s.sendEnabled;
       renderWaiting(s.printer || {});
       const r = s.receive || {};
+      const on = { tx: s.sendEnabled, rx: r.enabled, pr: s.printer && s.printer.enabled };
+      document.querySelectorAll('#owl-status [data-k]').forEach(el => { el.hidden = !on[el.dataset.k]; });
       $('rx').hidden = !r.enabled;
       if (r.enabled) {
         const parts = [];

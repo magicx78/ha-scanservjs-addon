@@ -202,6 +202,15 @@ With `fax_receive_enable: true` (default off) the add-on acts as a Brother "PC-F
 
 The add-on does **not** change the receive mode on the device. Set it once on the MFC: in the fax receive settings choose *PC-Fax Receive* (on many models under *Memory Receive*), then choose `fax_receive_name` as the PC (it appears there while the add-on runs). Leave *Backup Print* on if the device should still print a copy. `fax_receive_host_ip` is only needed if the automatically detected IP of the HA host is wrong.
 
+### Design "IoT OWL" (optional, default on)
+
+`ui_theme` (default `owl`) switches the look of the web UI and the **Fax** page to the IoT OWL design (dark background, acid/teal/pink accents, fonts Syncopate, Barlow and JetBrains Mono). `standard` restores the original look exactly.
+
+- Only CSS: the add-on adds `<link>` tags to the scanservjs page and the Fax page at startup. No scanservjs logic or bundled JavaScript is changed.
+- Animations use only `transform`/`opacity` (background blobs, fade-in, blinking status dots). They stop with the system setting *reduce motion* (`prefers-reduced-motion`) and with the switch **Animationen aus** on the Fax page (stored in the browser).
+- Background effects never catch clicks (`pointer-events: none`, behind the content).
+- Fonts are served locally (Latin subset, about 100 KB, no external requests). Licenses: Barlow and JetBrains Mono under SIL OFL 1.1, Syncopate under Apache 2.0 (see `scanservjs/theme/fonts/README.md`).
+
 ### Presets (quick start)
 
 Preset A: Paperless for File/Email, Image/OCR in scanservjs Files (recommended)
