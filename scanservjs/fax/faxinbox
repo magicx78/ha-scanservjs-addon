@@ -1,0 +1,39 @@
+#!/bin/bash
+# CUPS-Backend "faxinbox" fuer die Warteschlange HA-Fax (Option fax_printer_enable).
+# Sendet NICHTS. Legt den als PDF gewandelten Auftrag mit Titel und Benutzer in
+# /data/fax/printin ab; das Fax-Modul (fax-api.js) entscheidet dann: Nummer im
+# Titel -> senden, sonst -> Wartebereich auf der Fax-Seite.
+# Aufruf durch CUPS: faxinbox job user title copies options [file]
+set -u
+if [[ $# -eq 0 ]]; then
+  echo 'direct faxinbox "Unknown" "HA-Fax Uebergabe an das Fax-Modul"'
+  exit 0
+fi
+if [[ $# -lt 5 ]]; then
+  echo "ERROR: Aufruf: faxinbox job user title copies options [file]" >&2
+  exit 1
+fi
+job="$1" user="$2" title="$3" file="${6:-}"
+dir="${FAX_PRINT_INBOX:-/data/fax/printin}"
+mkdir -p "$dir" || exit 1
+id="job${job}-$(date +%s)"
+pdf_tmp="${dir}/.${id}.pdf.part"
+json_tmp="${dir}/.${id}.json.part"
+cleanup() { rm -f "$pdf_tmp" "$json_tmp"; }
+if [[ -n "$file" ]]; then
+  cp -- "$file" "$pdf_tmp" || { cleanup; exit 1; }
+else
+  cat > "$pdf_tmp" || { cleanup; exit 1; }
+fi
+if [[ ! -s "$pdf_tmp" ]] || [[ "$(head -c 5 "$pdf_tmp")" != "%PDF-" ]]; then
+  echo "ERROR: Auftrag ${job} ist kein PDF - verworfen" >&2
+  cleanup
+  exit 5   # CUPS_BACKEND_CANCEL
+fi
+jq -n --arg id "$id" --arg job "$job" --arg user "$user" --arg title "$title" \
+  --arg time "$(date -Iseconds)" '{id:$id, job:$job, user:$user, title:$title, time:$time}' > "$json_tmp" \
+  || { cleanup; exit 1; }
+# Erst die Beschreibung, dann das PDF: das Fax-Modul nimmt nur PDFs mit fertiger .json.
+mv -f "$json_tmp" "${dir}/${id}.json" && mv -f "$pdf_tmp" "${dir}/${id}.pdf" || { cleanup; rm -f "${dir}/${id}.json"; exit 1; }
+echo "INFO: Auftrag ${job} an das Fax-Modul uebergeben (${id})" >&2
+exit 0

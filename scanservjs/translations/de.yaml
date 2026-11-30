@@ -140,3 +140,15 @@ configuration:
   fax_receive_host_ip:
     name: Fax-Empfang eigene IP (optional)
     description: "Leer = automatisch. Nur setzen, wenn das Geraet den HA-Rechner unter einer anderen IP erreicht."
+  fax_printer_enable:
+    name: Fax als Netzwerkdrucker
+    description: "Stellt im LAN den Drucker 'HA-Fax' bereit (AirPrint/IPP Everywhere, ohne Treiber fuer Windows, Mac, iPhone, Android). Steht im Dokumentnamen 'Fax <Nummer>' (z. B. 'Fax 0521 123456 Rechnung'), wird gesendet; sonst wartet der Auftrag auf der Fax-Seite auf die Nummer. Braucht fax_enable. Standard: aus."
+  fax_printer_port:
+    name: Fax-Drucker Port
+    description: "IPP-Port des Druckers HA-Fax im LAN. Standard: 631. Aendern, wenn auf dem HA-Rechner schon ein CUPS laeuft."
+  fax_printer_wait_hours:
+    name: Fax-Drucker Wartezeit (Stunden)
+    description: "So lange warten Druckauftraege ohne Nummer auf der Fax-Seite, danach werden sie geloescht. Standard: 24."
+  fax_printer_host_ip:
+    name: Fax-Drucker eigene IP (optional)
+    description: "Leer = automatisch. IP, unter der Geraete im LAN den HA-Rechner erreichen."

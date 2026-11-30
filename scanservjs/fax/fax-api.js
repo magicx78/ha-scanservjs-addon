@@ -19,6 +19,7 @@ const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
 const { execFile } = require('child_process');
+const { normalizeNumber, numberFromTitle } = require('./fax-number.js');
 
 const FAX_DIR = process.env.FAX_DATA_DIR || '/data/fax';
 const OUTBOX = path.join(FAX_DIR, 'outbox');
@@ -28,6 +29,16 @@ const RX_STATUS_FILE = path.join(FAX_DIR, 'rx-status.json');
 const RECEIVED_NAME = /^fax_empfangen_[A-Za-z0-9_+-]+\.pdf$/;
 const sendEnabled = () => process.env.FAX_ENABLE === 'true';
 const receiveEnabled = () => process.env.FAX_RX_ENABLE === 'true';
+const printerEnabled = () => sendEnabled() && process.env.FAX_PRINTER_ENABLE === 'true';
+// Fax-Drucker HA-Fax: das CUPS-Backend faxinbox legt Auftraege in PRINT_INBOX ab.
+const PRINT_INBOX = path.join(FAX_DIR, 'printin');
+const WAITING_DIR = path.join(FAX_DIR, 'waiting');
+const PRINT_JOB_ID = /^job[0-9]+-[0-9]+$/;
+const PRINT_POLL_MS = 5000;
+function waitHours() {
+  const hours = Number(process.env.FAX_PRINT_WAIT_HOURS || 24);
+  return Number.isFinite(hours) && hours > 0 && hours <= 168 ? hours : 24;
+}
 const QUEUE = process.env.FAX_QUEUE || 'BRFAX';
 const NUMBER_CHECK = process.env.FAX_NUMBER_CHECK || '/opt/brother/fax/brmfcfax/lpd/x86_64/brps2brfax';
 const MERGE_PAGES = process.env.PAPERLESS_MERGE_SCRIPT || '/opt/scanservjs-paperless/merge-pages.sh';
@@ -54,37 +65,6 @@ function run(file, args, options = {}) {
         }
       });
   });
-}
-
-/**
- * Prueft und normalisiert eine Faxnummer.
- * Erlaubt: Ziffern, fuehrendes +, Leerzeichen, - / ( ) . als Trenner.
- * Ergebnis: nur Ziffern (fuehrendes + wird zu 00).
- * @param {string} input
- * @returns {{ok: true, number: string}|{ok: false, error: string}}
- */
-function normalizeNumber(input) {
-  if (typeof input !== 'string') {
-    return { ok: false, error: 'Faxnummer fehlt' };
-  }
-  const trimmed = input.trim();
-  if (!/^\+?[0-9 ()\-/.]+$/.test(trimmed)) {
-    return { ok: false, error: 'Faxnummer darf nur Ziffern, + und Trennzeichen (Leerzeichen - / ( ) .) enthalten' };
-  }
-  let digits = trimmed.replace(/[ ()\-/.]/g, '');
-  if (digits.startsWith('+')) {
-    digits = `00${digits.slice(1)}`;
-  }
-  if (digits.includes('+')) {
-    return { ok: false, error: '+ ist nur am Anfang erlaubt' };
-  }
-  if (digits.length < 3 || digits.length > 20) {
-    return { ok: false, error: 'Faxnummer muss 3 bis 20 Ziffern haben' };
-  }
-  if (['110', '112', '115', '116116', '116117', '19222'].includes(digits)) {
-    return { ok: false, error: 'Notruf- und Sondernummern sind gesperrt' };
-  }
-  return { ok: true, number: digits };
 }
 
 async function appendLog(entry) {
@@ -257,6 +237,7 @@ function register(app, express, getOutputDir) {
       sendEnabled: sendEnabled(),
       receive: await receiveStatus(),
       received: await listReceived(),
+      printer: printerEnabled() ? { enabled: true, waiting: await listWaiting(), waitHours: waitHours() } : { enabled: false },
       queue: sendEnabled() ? await queueStatus() : { ok: true, text: 'Fax senden ist ausgeschaltet.' },
       jobs: sendEnabled() ? await jobList() : [],
       log: await readLog(),
@@ -277,6 +258,52 @@ function register(app, express, getOutputDir) {
     res.setHeader('Content-Disposition', `inline; filename="${name}"`);
     return fsSync.createReadStream(file).pipe(res);
   });
+
+  app.get('/fax-api/waiting/:id/pdf', async (req, res) => {
+    const id = String(req.params.id || '');
+    const item = await readWaiting(id);
+    if (!item) {
+      return send(res, 404, { error: 'Wartender Auftrag nicht gefunden' });
+    }
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `inline; filename="${id}.pdf"`);
+    return fsSync.createReadStream(path.join(WAITING_DIR, `${id}.pdf`)).pipe(res);
+  });
+
+  app.post('/fax-api/waiting/:id/prepare', async (req, res) => {
+    if (!printerEnabled()) {
+      return sendOff(res);
+    }
+    try {
+      const item = await readWaiting(String(req.params.id || ''));
+      if (!item) {
+        return send(res, 404, { error: 'Wartender Auftrag nicht gefunden (schon gesendet, verworfen oder abgelaufen)' });
+      }
+      const result = await prepare(path.join(WAITING_DIR, `${item.id}.pdf`), `Drucker: ${item.title}`, req.body && req.body.number);
+      pending.get(result.token).waitingId = item.id;
+      return send(res, 200, result);
+    } catch (error) {
+      return send(res, 400, { error: error.message });
+    }
+  });
+
+  app.post('/fax-api/waiting/:id/discard', async (req, res) => {
+    if (!printerEnabled()) {
+      return sendOff(res);
+    }
+    const item = await readWaiting(String(req.params.id || ''));
+    if (!item) {
+      return send(res, 404, { error: 'Wartender Auftrag nicht gefunden' });
+    }
+    await removeWaiting(item.id);
+    await appendLog({ event: 'print-discarded', pages: item.pages, source: `Drucker: ${item.title}`, message: 'Verworfen' });
+    return send(res, 200, { ok: true, message: 'Verworfen, nichts gesendet.' });
+  });
+
+  if (printerEnabled()) {
+    setInterval(() => { processInbox(); }, PRINT_POLL_MS).unref();
+    processInbox();
+  }
 
   app.get('/fax-api/files', async (req, res) => {
     send(res, 200, { files: await listScans(getOutputDir()) });
@@ -349,38 +376,249 @@ function register(app, express, getOutputDir) {
       await fs.rm(entry.file, { force: true }).catch(() => {});
       return send(res, 429, { error: 'Es laeuft gerade eine Sendung. Bitte kurz warten und neu vorbereiten.' });
     }
-    sending = true;
+    if (entry.waitingId && !fsSync.existsSync(path.join(WAITING_DIR, `${entry.waitingId}.pdf`))) {
+      await fs.rm(entry.file, { force: true }).catch(() => {});
+      return send(res, 409, { error: 'Dieser wartende Auftrag wurde schon gesendet oder verworfen.' });
+    }
     try {
-      // Wie brpcfax (Brother-Wrapper): erst Nummernpruefung des Treibers, dann
-      // Auftrag an BRFAX. brpcfax selbst meldet immer Erfolg und keine Job-ID,
-      // daher hier direkt ueber lp.
-      const checked = (await run(NUMBER_CHECK, ['--number-check', `--fax_num=${entry.number}`, '--fax_list='], { timeout: 10000 })).stdout.trim();
-      if (!/^[0-9]+$/.test(checked)) {
-        throw new Error(`Treiber lehnt die Nummer ab: ${checked}`);
+      const result = await performSend(entry);
+      if (entry.waitingId) {
+        await removeWaiting(entry.waitingId);
       }
-      const { stdout, stderr } = await run('lp', ['-d', QUEUE, '-t', `Fax ${checked}`, '-o', `fax-number=${checked}`, '-o', 'PageSize=A4', entry.file]);
-      lastSend = Date.now();
-      const jobInfo = `${stdout}${stderr}`.trim();
-      let copied = '';
-      const copyTo = process.env.COPY_SCANS_TO;
-      if (copyTo) {
-        const copyName = `fax_gesendet_${timestamp()}_${entry.number}.pdf`;
-        try {
-          copied = await copyAtomic(entry.file, copyTo, copyName);
-        } catch (error) {
-          await appendLog({ event: 'copy-error', number: entry.number, message: error.message });
-        }
-      }
-      await appendLog({ event: 'sent', number: entry.number, pages: entry.pages, source: entry.source, job: jobInfo, copied });
-      return send(res, 200, { ok: true, message: `Fax an ${entry.number} (${entry.pages} Seiten) an die Warteschlange ${QUEUE} uebergeben`, job: jobInfo, copied });
+      return send(res, 200, { ok: true, message: `Fax an ${entry.number} (${entry.pages} Seiten) an die Warteschlange ${QUEUE} uebergeben`, job: result.jobInfo, copied: result.copied });
     } catch (error) {
-      await appendLog({ event: 'send-error', number: entry.number, pages: entry.pages, source: entry.source, message: error.message });
       return send(res, 500, { error: `Senden fehlgeschlagen: ${error.message}` });
     } finally {
-      sending = false;
       await fs.rm(entry.file, { force: true }).catch(() => {});
     }
   });
+}
+
+function canSendNow() {
+  return !sending && Date.now() - lastSend >= MIN_SEND_INTERVAL_MS;
+}
+
+/**
+ * Eine Sendung: Nummernpruefung des Treibers, Auftrag an BRFAX, Kopie nach
+ * copy_scans_to, Protokoll. Die Datei entry.file raeumt der Aufrufer weg.
+ */
+async function performSend(entry) {
+  sending = true;
+  try {
+    // Wie brpcfax (Brother-Wrapper): erst Nummernpruefung des Treibers, dann
+    // Auftrag an BRFAX. brpcfax selbst meldet immer Erfolg und keine Job-ID,
+    // daher hier direkt ueber lp.
+    const checked = (await run(NUMBER_CHECK, ['--number-check', `--fax_num=${entry.number}`, '--fax_list='], { timeout: 10000 })).stdout.trim();
+    if (!/^[0-9]+$/.test(checked)) {
+      throw new Error(`Treiber lehnt die Nummer ab: ${checked}`);
+    }
+    const { stdout, stderr } = await run('lp', ['-d', QUEUE, '-t', `Fax ${checked}`, '-o', `fax-number=${checked}`, '-o', 'PageSize=A4', entry.file]);
+    lastSend = Date.now();
+    const jobInfo = `${stdout}${stderr}`.trim();
+    let copied = '';
+    const copyTo = process.env.COPY_SCANS_TO;
+    if (copyTo) {
+      const copyName = `fax_gesendet_${timestamp()}_${entry.number}.pdf`;
+      try {
+        copied = await copyAtomic(entry.file, copyTo, copyName);
+      } catch (error) {
+        await appendLog({ event: 'copy-error', number: entry.number, message: error.message });
+      }
+    }
+    await appendLog({ event: 'sent', number: entry.number, pages: entry.pages, source: entry.source, job: jobInfo, copied });
+    return { jobInfo, copied };
+  } catch (error) {
+    await appendLog({ event: 'send-error', number: entry.number, pages: entry.pages, source: entry.source, message: error.message });
+    throw error;
+  } finally {
+    sending = false;
+  }
+}
+
+// --- Fax-Drucker: Eingang, Wartebereich, HA-Benachrichtigung ------------------
+
+async function haNotification(service, data) {
+  const base = process.env.FAX_NOTIFY_URL || 'http://supervisor/core/api';
+  const token = process.env.SUPERVISOR_TOKEN || '';
+  if (!token && !process.env.FAX_NOTIFY_URL) {
+    return;
+  }
+  const res = await fetch(`${base}/services/persistent_notification/${service}`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify(data),
+    signal: AbortSignal.timeout(10000)
+  });
+  if (!res.ok) {
+    throw new Error(`HA-Benachrichtigung: HTTP ${res.status}`);
+  }
+}
+
+function notifyWaiting(item) {
+  const slug = process.env.FAX_ADDON_SLUG || '';
+  const link = slug ? `[scanservjs öffnen](/hassio/ingress/${slug}), dann unten rechts „Fax“` : 'scanservjs öffnen, dann „Fax“';
+  const until = new Date(item.expires).toLocaleString('de-DE', { timeZone: process.env.TZ || 'Europe/Berlin' });
+  return haNotification('create', {
+    notification_id: `scanservjs_fax_${item.id}`,
+    title: 'Fax wartet auf eine Nummer',
+    message: `Der Druckauftrag „${item.title || item.id}“ (${item.pages} Seite${item.pages === 1 ? '' : 'n'}) wurde nicht gesendet.\n\nGrund: ${item.reason}\n\n${link} → „Wartende Faxe“: Nummer eingeben und senden oder verwerfen. Ohne Aktion wird er am ${until} gelöscht.`
+  }).catch(error => appendLog({ event: 'notify-error', message: error.message }));
+}
+
+function dismissWaiting(id) {
+  return haNotification('dismiss', { notification_id: `scanservjs_fax_${id}` }).catch(() => {});
+}
+
+async function writeAtomic(file, text) {
+  const temp = `${file}.part`;
+  await fs.writeFile(temp, text);
+  await fs.rename(temp, file);
+}
+
+async function listWaiting() {
+  let names;
+  try {
+    names = await fs.readdir(WAITING_DIR);
+  } catch (error) {
+    return [];
+  }
+  const items = [];
+  for (const name of names) {
+    if (!name.endsWith('.json') || !PRINT_JOB_ID.test(name.slice(0, -5))) {
+      continue;
+    }
+    try {
+      items.push(JSON.parse(await fs.readFile(path.join(WAITING_DIR, name), 'utf8')));
+    } catch (error) {
+      // halb geschriebene oder kaputte Beschreibung ueberspringen
+    }
+  }
+  return items.sort((a, b) => String(b.created).localeCompare(String(a.created)));
+}
+
+async function readWaiting(id) {
+  if (!PRINT_JOB_ID.test(id)) {
+    return null;
+  }
+  try {
+    return JSON.parse(await fs.readFile(path.join(WAITING_DIR, `${id}.json`), 'utf8'));
+  } catch (error) {
+    return null;
+  }
+}
+
+async function moveToWaiting(meta, pdfFile, pages, reason) {
+  await fs.mkdir(WAITING_DIR, { recursive: true });
+  const item = {
+    id: meta.id,
+    title: meta.title || '',
+    user: meta.user || '',
+    pages,
+    reason,
+    created: new Date().toISOString(),
+    expires: new Date(Date.now() + waitHours() * 3600 * 1000).toISOString()
+  };
+  await fs.rename(pdfFile, path.join(WAITING_DIR, `${item.id}.pdf`));
+  await writeAtomic(path.join(WAITING_DIR, `${item.id}.json`), JSON.stringify(item));
+  await appendLog({ event: 'print-waiting', pages, source: `Drucker: ${item.title}`, message: reason });
+  await notifyWaiting(item);
+  return item;
+}
+
+async function removeWaiting(id) {
+  await fs.rm(path.join(WAITING_DIR, `${id}.json`), { force: true });
+  await fs.rm(path.join(WAITING_DIR, `${id}.pdf`), { force: true });
+  await dismissWaiting(id);
+}
+
+async function expireWaiting() {
+  const now = Date.now();
+  for (const item of await listWaiting()) {
+    if (Date.parse(item.expires) < now) {
+      await removeWaiting(item.id);
+      await appendLog({ event: 'print-expired', pages: item.pages, source: `Drucker: ${item.title}`, message: 'Wartezeit abgelaufen, geloescht' });
+    }
+  }
+}
+
+function waitingReason(found, pages) {
+  if (found.status === 'none') {
+    return 'Keine Faxnummer im Dokumentnamen (erwartet z. B. „Fax 0521 123456 …“)';
+  }
+  if (found.status === 'multiple') {
+    return `Mehrere Nummern im Dokumentnamen (${found.numbers.join(', ')})`;
+  }
+  if (found.status === 'invalid') {
+    return `Nummer „${found.raw}“ nicht verwendbar: ${found.error}`;
+  }
+  if (pages > MAX_PAGES) {
+    return `Zu viele Seiten (${pages}, hoechstens ${MAX_PAGES})`;
+  }
+  return null;
+}
+
+let inboxBusy = false;
+
+/** Neue Druckauftraege: Nummer im Titel -> eine Sendung, sonst Wartebereich. */
+async function processInbox() {
+  if (inboxBusy || !printerEnabled()) {
+    return;
+  }
+  inboxBusy = true;
+  try {
+    await expireWaiting();
+    let names;
+    try {
+      names = await fs.readdir(PRINT_INBOX);
+    } catch (error) {
+      return;
+    }
+    for (const name of names.filter(n => n.endsWith('.pdf') && PRINT_JOB_ID.test(n.slice(0, -4))).sort()) {
+      const id = name.slice(0, -4);
+      const pdf = path.join(PRINT_INBOX, name);
+      const metaFile = path.join(PRINT_INBOX, `${id}.json`);
+      let meta;
+      try {
+        meta = JSON.parse(await fs.readFile(metaFile, 'utf8'));
+      } catch (error) {
+        meta = { title: '', user: '' };
+      }
+      meta.id = id;
+      let pages = 0;
+      let reason = null;
+      try {
+        pages = await countPdfPages(pdf);
+      } catch (error) {
+        reason = `PDF nicht lesbar: ${error.message}`;
+      }
+      const found = numberFromTitle(meta.title);
+      reason = reason || waitingReason(found, pages);
+      if (reason) {
+        await moveToWaiting(meta, pdf, pages, reason);
+        await fs.rm(metaFile, { force: true });
+        continue;
+      }
+      if (!canSendNow()) {
+        break; // naechster Durchlauf
+      }
+      // Erst aus dem Eingang nehmen, dann senden: hoechstens eine Sendung pro Auftrag.
+      await fs.mkdir(OUTBOX, { recursive: true });
+      const out = path.join(OUTBOX, `${id}.pdf`);
+      await fs.rename(pdf, out);
+      await fs.rm(metaFile, { force: true });
+      const entry = { file: out, pages, number: found.number, source: `Drucker: ${meta.title}` };
+      try {
+        await performSend(entry);
+        await fs.rm(out, { force: true });
+      } catch (error) {
+        await moveToWaiting(meta, out, pages, `Senden an ${found.number} fehlgeschlagen: ${error.message}`);
+      }
+    }
+  } catch (error) {
+    await appendLog({ event: 'print-error', message: error.message }).catch(() => {});
+  } finally {
+    inboxBusy = false;
+  }
 }
 
 async function prepare(source, displayName, rawNumber) {
@@ -406,4 +644,4 @@ async function prepare(source, displayName, rawNumber) {
   return { token, pages, number: check.number, file: displayName };
 }
 
-module.exports = { register, normalizeNumber, countPdfPages };
+module.exports = { register, normalizeNumber, numberFromTitle, countPdfPages };
