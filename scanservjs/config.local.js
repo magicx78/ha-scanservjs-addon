@@ -1,7 +1,108 @@
 /* eslint-disable no-unused-vars */
-const options = { paths: ['/usr/lib/scanservjs'] };
+const options = { paths: ['/usr/lib/scanservjs', '/usr/lib/scanservjs/server'] };
 const fs = require('fs/promises');
+const os = require('os');
 const path = require('path');
+const { execFile } = require('child_process');
+
+const MERGE_PAGES = process.env.PAPERLESS_MERGE_SCRIPT || '/opt/scanservjs-paperless/merge-pages.sh';
+
+// Dateitypen, die Paperless-ngx im consume-Ordner annimmt (ohne Office/Mail,
+// die nur mit Tika/Gotenberg gehen). ZIP gehoert ausdruecklich NICHT dazu.
+const PAPERLESS_EXTENSIONS = new Set([
+  '.pdf', '.tif', '.tiff', '.jpg', '.jpeg', '.png', '.gif', '.webp', '.txt'
+]);
+
+function logCopy(level, message) {
+  const line = `[paperless-copy] ${message}`;
+  if (level === 'error') {
+    console.error(line);
+  } else {
+    console.log(line);
+  }
+}
+
+// scanservjs 3.0.3 schreibt Pipeline-Eingaben ohne 'error'-Handler auf stdin.
+// Beendet sich der Kindprozess vorher, wirft Node einen unbehandelten EPIPE
+// und der ganze Server stuerzt ab (Addon-Neustart, Scan verloren). Nur genau
+// diesen Fall abfangen; alles andere beendet den Prozess wie bisher.
+process.on('uncaughtException', (error) => {
+  if (error && error.code === 'EPIPE' && error.syscall === 'write') {
+    console.error(`[addon] EPIPE beim Schreiben an einen Kindprozess abgefangen: ${error.message}`);
+    return;
+  }
+  console.error(error);
+  process.exit(1);
+});
+
+function run(file, args) {
+  return new Promise((resolve, reject) => {
+    execFile(file, args, { maxBuffer: 16 * 1024 * 1024 }, (error, stdout, stderr) => {
+      if (error) {
+        error.message = `${error.message}\n${stderr}`;
+        reject(error);
+      } else {
+        resolve(stdout.toString());
+      }
+    });
+  });
+}
+
+/**
+ * Packt ein scanservjs-ZIP (mehrere Einzelseiten) aus und fuegt die Seiten
+ * zu einer Datei zusammen (bevorzugt PDF, sonst mehrseitige TIF).
+ * @param {string} zipPath
+ * @param {string} workDir
+ * @returns {Promise.<string>} Pfad der zusammengefuegten Datei
+ */
+async function mergeZip(zipPath, workDir) {
+  const AdmZip = require(require.resolve('adm-zip', options));
+  const zip = new AdmZip(zipPath);
+  const entries = zip.getEntries()
+    .filter(e => !e.isDirectory)
+    .map(e => e.entryName)
+    .filter(name => PAPERLESS_EXTENSIONS.has(path.extname(name).toLowerCase()))
+    .filter(name => !['.pdf', '.txt'].includes(path.extname(name).toLowerCase()))
+    .sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
+
+  if (entries.length === 0) {
+    throw new Error(`ZIP enthaelt keine Bildseiten: ${zipPath}`);
+  }
+
+  const pagesDir = path.join(workDir, 'pages');
+  await fs.mkdir(pagesDir, { recursive: true });
+  const pages = [];
+  for (const [index, name] of entries.entries()) {
+    const target = path.join(pagesDir, `page-${String(index + 1).padStart(4, '0')}${path.extname(name).toLowerCase()}`);
+    await fs.writeFile(target, zip.getEntry(name).getData());
+    pages.push(target);
+  }
+
+  const outBase = path.join(workDir, path.basename(zipPath, path.extname(zipPath)));
+  const stdout = await run(MERGE_PAGES, [outBase, ...pages]);
+  const merged = stdout.trim().split('\n').filter(l => l.length > 0).pop();
+  if (!merged) {
+    throw new Error('merge-pages.sh lieferte keine Datei');
+  }
+  logCopy('info', `${entries.length} Seiten aus ${path.basename(zipPath)} zusammengefuegt: ${path.basename(merged)}`);
+  return merged;
+}
+
+/**
+ * Kopiert atomar (erst versteckte Temp-Datei, dann rename), damit Paperless
+ * nie eine halb geschriebene Datei sieht.
+ * @param {string} source
+ * @param {string} destinationDir
+ * @returns {Promise.<string>}
+ */
+async function copyAtomic(source, destinationDir) {
+  const name = path.basename(source);
+  const destination = path.join(destinationDir, name);
+  const temp = path.join(destinationDir, `.${name}.part`);
+  await fs.copyFile(source, temp);
+  await fs.rename(temp, destination);
+  return destination;
+}
 
 /**
  * This file is ignored. If you want to apply overrides, make a copy in this
@@ -24,6 +125,15 @@ module.exports = {
     // config.convert = '/usr/bin/convert';
     // config.tesseract = '/usr/bin/tesseract';
     // config.previewResolution = 100;
+
+    // Addon: Geraeteliste und Ausgabeordner ausserhalb des Containers halten,
+    // damit nach einem Neustart weder neu gesucht wird noch Scans fehlen.
+    if (process.env.SCANSERVJS_DEVICES_PATH) {
+      config.devicesPath = process.env.SCANSERVJS_DEVICES_PATH;
+    }
+    if (process.env.SCANSERVJS_OUTPUT_DIR) {
+      config.outputDirectory = process.env.SCANSERVJS_OUTPUT_DIR;
+    }
 
     /* When all scans are complete, the filenames are all piped into stdin of the
     first pipeline command. It would be nicer to pipe the binary output of scanimage
@@ -127,13 +237,34 @@ module.exports = {
       return;
     }
 
+    const extension = path.extname(fileInfo.fullname).toLowerCase();
+    let workDir = null;
     try {
+      let source = fileInfo.fullname;
+
+      if (extension === '.zip') {
+        // Mehrseitiger Scan mit Bild-Pipeline: scanservjs packt die Seiten in
+        // ein ZIP, das Paperless ignoriert. Zu einer Datei zusammenfuegen.
+        workDir = await fs.mkdtemp(path.join(os.tmpdir(), 'paperless-copy-'));
+        source = await mergeZip(fileInfo.fullname, workDir);
+      } else if (!PAPERLESS_EXTENSIONS.has(extension)) {
+        logCopy('info', `${fileInfo.name} nicht kopiert: Dateityp ${extension || '<ohne>'} nimmt Paperless nicht an`);
+        return `Not copied: unsupported type ${extension}`;
+      }
+
       await fs.mkdir(destinationDir, { recursive: true });
-      const destinationPath = path.join(destinationDir, path.basename(fileInfo.fullname));
-      await fs.copyFile(fileInfo.fullname, destinationPath);
+      const destinationPath = await copyAtomic(source, destinationDir);
+      logCopy('info', `kopiert nach ${destinationPath}`);
       return `Copied to ${destinationPath}`;
     } catch (error) {
+      // Nie das ZIP als Ersatz kopieren: lieber nichts als eine Datei, die
+      // Paperless liegen laesst. Der Scan bleibt im scanservjs-Ausgabeordner.
+      logCopy('error', `Kopie von ${fileInfo.name} nach ${destinationDir} fehlgeschlagen: ${error.message}`);
       return error;
+    } finally {
+      if (workDir) {
+        await fs.rm(workDir, { recursive: true, force: true }).catch(() => {});
+      }
     }
   },
 

@@ -4,7 +4,9 @@ set -euo pipefail
 CONFIG_PATH="/data/options.json"
 DELIMITER="${DELIMITER:-;}"
 APP_DIR="${APP_DIR:-}"
-RUNTIME_REVISION="2026-03-16-r29"
+RUNTIME_REVISION="2026-11-30-r30"
+DEVICE_CACHE_DIR="/data/scanservjs"
+BROTHER_DEB_CACHE_DIR="/data/brother-cache"
 
 log() {
   bashio::log.info "$*"
@@ -48,12 +50,12 @@ log_cmd_output_timeout() {
   local output=""
   local status=0
 
-  if output="$(run_with_timeout "$seconds" "$@" 2>&1)"; then
+  output="$(run_with_timeout "$seconds" "$@" 2>&1)" || status=$?
+  if [[ "$status" -eq 0 ]]; then
     log "${label}: ${output:-<leer>}"
     return 0
   fi
 
-  status=$?
   if [[ "$status" -eq 124 ]]; then
     warn "${label} Timeout nach ${seconds}s: ${output:-<leer>}"
   else
@@ -361,7 +363,9 @@ write_brother_button_env() {
   fi
 
   output_dir="/data/output"
-  if app_dir_detected="$(detect_app_dir 2>/dev/null)"; then
+  if is_set "${SCANSERVJS_OUTPUT_DIR:-}"; then
+    output_dir="${SCANSERVJS_OUTPUT_DIR}"
+  elif app_dir_detected="$(detect_app_dir 2>/dev/null)"; then
     output_dir="${app_dir_detected}/data/output"
   fi
   if [[ -n "${BROTHER_BUTTON_OUTPUT_DIR_OVERRIDE:-}" && "${BROTHER_BUTTON_OUTPUT_DIR_OVERRIDE}" != "null" ]]; then
@@ -488,11 +492,19 @@ install_brscan4() {
   fi
 
   log "Installiere brscan4 - Quelle: ${source}"
-  apt-get update
-  apt-get install -y --no-install-recommends curl ca-certificates
+  # curl/ca-certificates sind im Image (Dockerfile); kein apt-get update noetig.
+  # Heruntergeladene Pakete landen in ${BROTHER_DEB_CACHE_DIR}, damit nicht
+  # jeder Addon-Start erneut bei Brother laedt.
+  local cache_brscan4="${BROTHER_DEB_CACHE_DIR}/brscan4.amd64.deb"
+  local cache_skey="${BROTHER_DEB_CACHE_DIR}/brscan-skey.amd64.deb"
+  local dpkg_failed="false"
+  mkdir -p "${BROTHER_DEB_CACHE_DIR}" 2>/dev/null || true
 
   if [[ "$has_brscan4" != "true" ]]; then
-    if [[ "$source" == "local" ]]; then
+    if [[ "$source" == "auto" && -s "$cache_brscan4" ]]; then
+      log "brscan4 aus Cache: ${cache_brscan4}"
+      cp -f "$cache_brscan4" "$deb"
+    elif [[ "$source" == "local" ]]; then
       if [[ -z "$local_path" || "$local_path" == "null" || ! -f "$local_path" ]]; then
         err "Lokale .deb Datei fehlt: ${local_path}"
         return 1
@@ -513,6 +525,7 @@ install_brscan4() {
         return 1
       fi
       curl -fL --retry 3 --retry-delay 2 -o "$deb" "https://download.brother.com/pub/com/linux/linux/packages/${debname}"
+      cp -f "$deb" "$cache_brscan4" 2>/dev/null || true
     fi
 
     if [[ -n "$sha" && "$sha" != "null" ]]; then
@@ -520,22 +533,32 @@ install_brscan4() {
       echo "${sha}  ${deb}" | sha256sum -c -
     fi
 
-    dpkg -i "$deb" || true
+    dpkg -i "$deb" || dpkg_failed="true"
   else
     log "brscan4 bereits vorhanden - nur brscan-skey Pruefung."
   fi
 
   if [[ "$has_skey" != "true" ]]; then
-    if ! curl -fL --retry 3 --retry-delay 2 -o "$skey_deb" "$skey_url_current"; then
-      warn "Aktuelle brscan-skey URL fehlgeschlagen, versuche Legacy URL"
-      curl -fL --retry 3 --retry-delay 2 -o "$skey_deb" "$skey_url_legacy"
+    if [[ -s "$cache_skey" ]]; then
+      log "brscan-skey aus Cache: ${cache_skey}"
+      cp -f "$cache_skey" "$skey_deb"
+    else
+      if ! curl -fL --retry 3 --retry-delay 2 -o "$skey_deb" "$skey_url_current"; then
+        warn "Aktuelle brscan-skey URL fehlgeschlagen, versuche Legacy URL"
+        curl -fL --retry 3 --retry-delay 2 -o "$skey_deb" "$skey_url_legacy"
+      fi
+      cp -f "$skey_deb" "$cache_skey" 2>/dev/null || true
     fi
-    dpkg -i "$skey_deb" || true
+    dpkg -i "$skey_deb" || dpkg_failed="true"
   fi
 
-  apt-get -y -f install
-  apt-get clean
-  rm -rf /var/lib/apt/lists/*
+  if [[ "$dpkg_failed" == "true" ]]; then
+    log "dpkg meldet fehlende Abhaengigkeiten - apt-get -f install"
+    apt-get update
+    apt-get -y -f install
+    apt-get clean
+    rm -rf /var/lib/apt/lists/*
+  fi
   rm -f "$deb"
   rm -f "$skey_deb"
   ensure_line "brother4" "/etc/sane.d/dll.conf"
@@ -653,6 +676,106 @@ register_brother() {
   fi
 }
 
+is_set() {
+  [[ -n "${1:-}" && "${1}" != "null" ]]
+}
+
+# Nur das brother4-Backend aktiv lassen. Jeder weitere Eintrag in dll.conf bzw.
+# dll.d (net, airscan, hpaio, ...) verlaengert jedes "scanimage -L" um deren
+# Netzwerk-/USB-Suche (mDNS, WSD, SNMP). Original wird einmalig gesichert.
+restrict_sane_backends_to_brother() {
+  local dll="/etc/sane.d/dll.conf"
+  local dll_d="/etc/sane.d/dll.d"
+  local disabled="/etc/sane.d/dll.d.disabled-by-addon"
+  local file
+
+  if [[ -f "$dll" && ! -f "${dll}.addon-orig" ]]; then
+    cp -a "$dll" "${dll}.addon-orig"
+  fi
+  printf "# Vom Addon gesetzt (brother_fast_discovery=true). Original: %s.addon-orig\nbrother4\n" "$dll" > "$dll"
+
+  if [[ -d "$dll_d" ]]; then
+    shopt -s nullglob
+    for file in "$dll_d"/*; do
+      mkdir -p "$disabled"
+      mv -f "$file" "$disabled/"
+    done
+    shopt -u nullglob
+  fi
+  log "SANE-Backends auf brother4 beschraenkt (net/airscan/weitere deaktiviert)"
+}
+
+# Fingerprint aller Einstellungen, die die Geraeteliste beeinflussen. Aendert
+# sich etwas, wird der persistente devices.json-Cache verworfen.
+device_cache_fingerprint() {
+  {
+    printf 'rev=%s\n' "${RUNTIME_REVISION}"
+    printf 'devices=%s\n' "${DEVICES:-}"
+    printf 'delimiter=%s\n' "${DELIMITER:-}"
+    printf 'list_ignore=%s\n' "${SCANIMAGE_LIST_IGNORE:-}"
+    cat /etc/sane.d/dll.conf /etc/sane.d/net.conf /etc/sane.d/airscan.conf 2>/dev/null || true
+    ls -1 /etc/sane.d/dll.d 2>/dev/null || true
+    if command -v brsaneconfig4 >/dev/null 2>&1; then
+      run_with_timeout 5 brsaneconfig4 -q 2>/dev/null || true
+    fi
+  } | sha256sum | awk '{print $1}'
+}
+
+setup_device_cache() {
+  local enabled="$1"
+  local cache_file="${DEVICE_CACHE_DIR}/devices.json"
+  local fp_file="${DEVICE_CACHE_DIR}/devices.fingerprint"
+  local fingerprint old=""
+
+  if [[ "$enabled" != "true" ]]; then
+    unset SCANSERVJS_DEVICES_PATH
+    log "Geraete-Cache: aus (scanservjs sucht nach jedem Neustart neu)"
+    return 0
+  fi
+
+  mkdir -p "${DEVICE_CACHE_DIR}"
+  fingerprint="$(device_cache_fingerprint)"
+  [[ -f "$fp_file" ]] && old="$(cat "$fp_file" 2>/dev/null || true)"
+
+  if [[ -f "$cache_file" && "$old" != "$fingerprint" ]]; then
+    rm -f "$cache_file"
+    log "Geraete-Cache verworfen (Konfiguration geaendert)"
+  elif [[ -f "$cache_file" ]]; then
+    log "Geraete-Cache wird genutzt: ${cache_file}"
+  fi
+  printf '%s\n' "$fingerprint" > "$fp_file"
+
+  SCANSERVJS_DEVICES_PATH="$cache_file"
+  export SCANSERVJS_DEVICES_PATH
+}
+
+setup_output_dir() {
+  local dir="$1"
+
+  if ! is_set "$dir"; then
+    unset SCANSERVJS_OUTPUT_DIR
+    log "scanservjs Ausgabeordner: Standard im Container (nicht dauerhaft)"
+    return 0
+  fi
+
+  if mkdir -p "$dir"; then
+    SCANSERVJS_OUTPUT_DIR="$dir"
+    export SCANSERVJS_OUTPUT_DIR
+    log "scanservjs Ausgabeordner: ${dir}"
+  else
+    unset SCANSERVJS_OUTPUT_DIR
+    warn "Ausgabeordner ${dir} nicht anlegbar, nutze Standard im Container"
+  fi
+}
+
+# Brother-IDs enthalten ein Semikolon (brother4:net1;dev0). scanservjs trennt
+# DEVICES aber am DELIMITER (Standard ';'). Deshalb fuer feste Brother-IDs
+# auf '|' umstellen.
+brother_device_list() {
+  local value="$1"
+  printf "%s\n" "$value" | grep -Eo 'brother[0-9]+:net[0-9]+;dev[0-9]+' | awk '!seen[$0]++' || true
+}
+
 main() {
   export SANED_NET_HOSTS AIRSCAN_DEVICES SCANIMAGE_LIST_IGNORE DEVICES OCR_LANG COPY_SCANS_TO
   export BROTHER_BUTTON_OUTPUT_DIR_OVERRIDE
@@ -697,10 +820,35 @@ main() {
   if [[ -z "$fallback_scanner_ip" || "$fallback_scanner_ip" == "null" ]]; then
     fallback_scanner_ip="$(opt '.brother_scanner_ip // ""')"
   fi
+  local device_cache output_dir_opt
+  device_cache="$(opt 'if .device_cache == null then true else .device_cache end')"
+  output_dir_opt="$(opt '.output_dir // ""')"
+
+  # Schnelle Brother-Erkennung: nur wenn ausschliesslich der Brother genutzt
+  # wird (kein AirScan/saned/generische IP, keine fremden Eintraege in devices).
+  local benable fast_brother="false" fast_requested
+  benable="$(opt '.brother_enable // false')"
+  if [[ "${ENABLE_BROTHER_SUPPORT}" != "true" ]]; then
+    benable="false"
+    log "Brother Support per ENABLE_BROTHER_SUPPORT=false deaktiviert"
+  fi
+  fast_requested="$(opt 'if .brother_fast_discovery == null then true else .brother_fast_discovery end')"
+  if [[ "$benable" == "true" && "$fast_requested" == "true" ]]; then
+    local other_devices
+    other_devices="$(printf "%s" "${DEVICES:-}" | sed -E 's/brother[0-9]+:net[0-9]+;dev[0-9]+//g' | tr -d ';[:space:]')"
+    if is_set "$AIRSCAN_DEVICES" || is_set "$SANED_NET_HOSTS" || is_set "$generic_scanner_ip" || [[ -n "$other_devices" && "$other_devices" != "null" ]]; then
+      log "brother_fast_discovery: aus, weil AirScan/saned/generic_scanner_ip/weitere Geraete konfiguriert sind"
+    else
+      fast_brother="true"
+      log "brother_fast_discovery: aktiv (nur brother4, keine Netzwerksuche)"
+    fi
+  fi
 
   configure_scanimage_discovery "$SCANIMAGE_LIST_IGNORE"
 
-  ensure_line "airscan" "/etc/sane.d/dll.conf"
+  if [[ "$fast_brother" != "true" ]]; then
+    ensure_line "airscan" "/etc/sane.d/dll.conf"
+  fi
 
   if [[ "$copy_scans_to_mode" == "auto" ]]; then
     if [[ "$COPY_SCANS_TO" == "/share/paperless/consume" && -d "/share/paperless/consume" ]]; then
@@ -727,6 +875,8 @@ main() {
     while IFS= read -r devline; do
       grep -Fqx "$devline" /etc/sane.d/airscan.conf 2>/dev/null || sed -i "/^\[devices\]/a $devline" /etc/sane.d/airscan.conf
     done < <(split_delim_lines "$AIRSCAN_DEVICES")
+  elif [[ "$fast_brother" == "true" ]]; then
+    log "AirScan Fallback uebersprungen (brother_fast_discovery)"
   else
     if [[ -n "$fallback_scanner_ip" && "$fallback_scanner_ip" != "null" ]]; then
       log "AirScan Fallback aktiv fuer Scanner-IP: ${fallback_scanner_ip}"
@@ -734,12 +884,8 @@ main() {
     ensure_generic_airscan_fallbacks "$fallback_scanner_ip"
   fi
 
-  local benable
-  benable="$(opt '.brother_enable // false')"
-  if [[ "${ENABLE_BROTHER_SUPPORT}" != "true" ]]; then
-    benable="false"
-    log "Brother Support per ENABLE_BROTHER_SUPPORT=false deaktiviert"
-  fi
+  setup_output_dir "$output_dir_opt"
+
   if [[ "$benable" == "true" ]]; then
     local baccept bsrc burl bsha blocal doreg bname bmodel bip bnode bow recovered_ip
     log "Brother Support aktiviert"
@@ -763,7 +909,8 @@ main() {
       fi
     fi
 
-    install_brscan4 "$baccept" "$bsrc" "$burl" "$bsha" "$blocal"
+    install_brscan4 "$baccept" "$bsrc" "$burl" "$bsha" "$blocal" \
+      || err "brscan4/brscan-skey Installation fehlgeschlagen - scanservjs startet trotzdem"
     ensure_brother_sane_links
     setup_brother_library_paths
     register_brother "$doreg" "$bname" "$bmodel" "$bip" "$bnode" "$bow"
@@ -787,6 +934,25 @@ main() {
     warmup_brother_device "$primary_brother_device"
   fi
 
+  if [[ "$fast_brother" == "true" ]]; then
+    restrict_sane_backends_to_brother
+    local fixed_devices
+    fixed_devices="$(brother_device_list "${DEVICES:-}")"
+    if [[ -z "$fixed_devices" ]] && is_set "$primary_brother_device"; then
+      fixed_devices="$primary_brother_device"
+    fi
+    if [[ -n "$fixed_devices" ]]; then
+      DELIMITER="|"
+      DEVICES="$(printf "%s\n" "$fixed_devices" | join_delim_lines)"
+      export DELIMITER
+      SCANIMAGE_LIST_IGNORE="true"
+      configure_scanimage_discovery "true"
+      log "Feste Brother-Geraete-ID fuer scanservjs: ${DEVICES}"
+    else
+      warn "Keine Brother-Geraete-ID ermittelt - scanservjs sucht per scanimage -L (nur brother4)"
+    fi
+  fi
+
   if command -v brsaneconfig4 >/dev/null 2>&1; then
     log_cmd_output_timeout "brsaneconfig4 -q" 5 brsaneconfig4 -q
   fi
@@ -794,7 +960,13 @@ main() {
     log_cmd_output_timeout "brscan-skey -l" 5 brscan-skey -l
   fi
   ensure_snmp_runtime_dirs
-  log_cmd_output_timeout "scanimage -L" 10 scanimage -L
+  if [[ "$fast_brother" == "true" ]]; then
+    log "scanimage -L beim Start uebersprungen (brother_fast_discovery)"
+  else
+    log_cmd_output_timeout "scanimage -L" 10 scanimage -L
+  fi
+
+  setup_device_cache "$device_cache"
 
   local app_dir
   if ! app_dir="$(detect_app_dir)"; then

@@ -113,6 +113,9 @@ brother_copy_ocr_to_target: false
 - `copy_scans_to_mode`: `auto`, `paperless`, or `custom`
 - `copy_scans_to`: custom target directory for completed scans, also used as fallback in `auto` mode
 - `generic_scanner_ip`: optional generic AirScan fallback IP, used to generate eSCL/WSD entries when `airscan_devices` is empty
+- `device_cache` (default `true`): keep the scanservjs device list (`devices.json`) under `/data/scanservjs`, so no new `scanimage -L` search runs after an addon restart. It is discarded automatically when scanner-related settings change; the refresh button in the web UI still forces a new search
+- `output_dir` (default `/share/scanservjs/output`): persistent folder for finished scans (web UI file list and Brother button scans). Empty = container default, which is lost on every restart
+- `brother_fast_discovery` (default `true`): in Brother mode, load only the `brother4` SANE backend, skip the AirScan eSCL/WSD fallback and pass a fixed device ID to scanservjs (no `scanimage -L`, no mDNS/WSD search). Applies only if `airscan_devices`, `saned_net_hosts` and `generic_scanner_ip` are empty and `devices` contains only Brother IDs
 - `brother_enable`: enables Brother setup logic
 - `brother_accept_eula`: required before proprietary Brother download or install
 - `brother_driver_source`: `auto`, `url`, or `local`
@@ -152,6 +155,8 @@ Recommended Brother frontpanel settings for OCR-heavy workflows:
 
 Brother frontpanel scans in this add-on currently use `skey-scanimage` and produce `TIFF` files. `paperless-ngx` can ingest them reliably, but they are usually larger than medium-quality PDF/JPG pipelines.
 When `copy_scans_to` points to `/share/paperless...`, Brother button `TIFF` files are automatically converted to `JPG` before copying to improve Paperless ingest compatibility.
+
+Only file types Paperless accepts (PDF, TIF, JPG, PNG, GIF, WebP, TXT) are copied to `copy_scans_to`. Multi-page scans never arrive as ZIP: when a scanservjs pipeline returns several files (JPG/PNG/TIF pipelines in batch mode), the pages are merged into one multi-page PDF (fallback: one multi-page TIF) before copying. The ZIP itself stays only in the scanservjs output folder. Brother ADF batch scans are merged the same way; if merging fails, all pages are kept in `<name>_pages/` and nothing is copied.
 
 ### Presets (quick start)
 

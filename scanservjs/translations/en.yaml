@@ -23,6 +23,12 @@ configuration:
   generic_scanner_ip:
     name: Generic scanner IP (AirScan fallback)
     description: Optional scanner IP for automatic eSCL/WSD entries when airscan_devices is empty. Useful for HP/Epson/Canon/Xerox MFPs without Brother mode.
+  device_cache:
+    name: Cache device list
+    description: Store the scanner list under /data so no new search runs after a restart. Dropped on config change.
+  output_dir:
+    name: scanservjs output folder
+    description: Persistent folder for finished scans (web UI and Brother buttons). Empty = inside container, lost on restart.
   brother_enable:
     name: Enable Brother support
     description: Activates optional Brother brscan4 setup logic.
@@ -44,6 +50,9 @@ configuration:
   brother_register_scanner:
     name: Register Brother scanner
     description: Runs brsaneconfig4 registration during startup.
+  brother_fast_discovery:
+    name: Fast Brother discovery
+    description: Only brother4 backend, fixed device ID, no network search. Only without AirScan/saned/generic IP.
   brother_scanner_name:
     name: Brother scanner name
     description: Registration name for the Brother scanner.

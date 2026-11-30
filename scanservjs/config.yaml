@@ -1,5 +1,5 @@
 ﻿name: "scanservjs Scan Server"
-version: "1.2.0"
+version: "1.3.0"
 slug: "scanservjs"
 description: "scanservjs Web-UI fuer Scanner (SANE) - optional mit Brother brscan4 Auto-Install und MFC-L2700DW Netzwerk-Registrierung."
 url: "https://github.com/magicx78/ha-scanservjs-addon"
@@ -44,6 +44,8 @@ options:
   copy_scans_to_mode: "custom"
   copy_scans_to: "/share/paperless/consume"
   generic_scanner_ip: ""
+  device_cache: true
+  output_dir: "/share/scanservjs/output"
 
   brother_enable: false
   brother_accept_eula: false
@@ -53,6 +55,7 @@ options:
   brother_driver_local_path: "/share/brscan4.amd64.deb"
 
   brother_register_scanner: true
+  brother_fast_discovery: true
   brother_scanner_name: "Brother"
   brother_scanner_model: "MFC-L2700DW"
   brother_scanner_ip: ""
@@ -81,6 +84,8 @@ schema:
   copy_scans_to_mode: list(auto|paperless|custom)?
   copy_scans_to: str?
   generic_scanner_ip: str?
+  device_cache: bool?
+  output_dir: str?
 
   brother_enable: bool?
   brother_accept_eula: bool?
@@ -89,6 +94,7 @@ schema:
   brother_driver_sha256: str?
   brother_driver_local_path: str?
   brother_register_scanner: bool?
+  brother_fast_discovery: bool?
   brother_scanner_name: str?
   brother_scanner_model: str?
   brother_scanner_ip: str?
@@ -107,4 +113,3 @@ schema:
   brother_button_scan_args_email: str?
   brother_trigger_image_webhook_id: str?
   brother_trigger_ocr_webhook_id: str?
-

@@ -9,11 +9,12 @@ ENV ENABLE_BROTHER_SUPPORT=true
 ARG BASHIO_VERSION=v0.16.2
 
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends jq curl ca-certificates libusb-0.1-4 sane-airscan iproute2 imagemagick nodejs npm \
+    && apt-get install -y --no-install-recommends jq curl ca-certificates libusb-0.1-4 sane-airscan iproute2 imagemagick libtiff-tools nodejs npm \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/* \
     && if [ -f /etc/ImageMagick-6/policy.xml ]; then \
          sed -i 's|<policy domain="coder" rights="none" pattern="PDF"|<policy domain="coder" rights="read\|write" pattern="PDF"|g' /etc/ImageMagick-6/policy.xml; \
+         sed -i -E 's|(<policy domain="resource" name="memory" value=)"[^"]*"|\1"1GiB"|; s|(<policy domain="resource" name="map" value=)"[^"]*"|\1"2GiB"|; s|(<policy domain="resource" name="disk" value=)"[^"]*"|\1"8GiB"|' /etc/ImageMagick-6/policy.xml; \
        fi
 
 RUN curl -fsSL -o /tmp/bashio.tar.gz "https://github.com/hassio-addons/bashio/archive/${BASHIO_VERSION}.tar.gz" \
@@ -27,10 +28,11 @@ RUN npm install -g @llamaindex/liteparse
 
 COPY config.local.js /etc/scanservjs/config.local.js
 COPY brother-skey /opt/scanservjs-brother-skey
+COPY paperless /opt/scanservjs-paperless
 COPY scripts /opt/scanservjs-liteparse/scripts
 COPY liteparse.config.json /opt/scanservjs-liteparse/liteparse.config.json
 COPY run.sh /usr/local/bin/run.sh
-RUN chmod +x /usr/local/bin/run.sh /opt/scanservjs-brother-skey/*.sh /opt/scanservjs-liteparse/scripts/*.sh /opt/scanservjs-liteparse/scripts/*.js \
+RUN chmod +x /usr/local/bin/run.sh /opt/scanservjs-brother-skey/*.sh /opt/scanservjs-paperless/*.sh /opt/scanservjs-liteparse/scripts/*.sh /opt/scanservjs-liteparse/scripts/*.js \
     && ln -sf /opt/scanservjs-liteparse/scripts/liteparse-test.sh /usr/local/bin/liteparse-test
 
 EXPOSE 8080

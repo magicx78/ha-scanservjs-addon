@@ -3,6 +3,7 @@
 BROTHER_BUTTON_SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 BROTHER_BUTTON_ENV_FILE="${BROTHER_BUTTON_SCRIPT_DIR}/scanservjs.env"
 BROTHER_BUTTON_LOG_FILE="/tmp/scanservjs-brother-button.log"
+BROTHER_MERGE_PAGES="${BROTHER_MERGE_PAGES:-/opt/scanservjs-paperless/merge-pages.sh}"
 
 button_log() {
   local level="$1"
@@ -182,6 +183,26 @@ paperless_target_enabled() {
   [[ "${COPY_SCANS_TO:-}" == /share/paperless* ]]
 }
 
+# Dateitypen, die Paperless im consume-Ordner annimmt. ZIP gehoert nicht dazu.
+target_accepts_file() {
+  local ext="${1##*.}"
+  ext="$(printf '%s' "$ext" | tr '[:upper:]' '[:lower:]')"
+  case "$ext" in
+    pdf|tif|tiff|jpg|jpeg|png|gif|webp|txt)
+      return 0
+      ;;
+  esac
+  return 1
+}
+
+tiff_page_count() {
+  local count=""
+  if command -v identify >/dev/null 2>&1; then
+    count="$(identify -ping -format '%n\n' "$1" 2>/dev/null | head -n 1 || true)"
+  fi
+  printf '%s\n' "${count:-1}"
+}
+
 copy_to_target_enabled_for_profile() {
   local profile="$1"
 
@@ -321,6 +342,18 @@ prepare_paperless_copy_source() {
     return 1
   fi
 
+  # Mehrseitige TIF -> ein PDF (convert wuerde sonst name-0.jpg, name-1.jpg ...
+  # erzeugen und nur Muell hinterlassen).
+  if [[ "$(tiff_page_count "${output_file}")" -gt 1 ]]; then
+    if converted_file="$("${BROTHER_MERGE_PAGES}" "${output_file%.*}.paperless" "${output_file}" 2>>"${BROTHER_BUTTON_LOG_FILE}")" && [[ -s "${converted_file}" ]]; then
+      button_log "info" "paperless compatibility conversion created ${converted_file}"
+      printf '%s\n' "${converted_file}"
+      return 0
+    fi
+    button_log "warn" "paperless multipage conversion failed for ${output_file}, copying TIF"
+    return 1
+  fi
+
   converted_file="${output_file%.*}.jpg"
   if convert "${output_file}" -strip -quality 92 "${converted_file}" >/tmp/scanservjs-brother-convert.log 2>&1 && [[ -s "${converted_file}" ]]; then
     button_log "info" "paperless compatibility conversion created ${converted_file}"
@@ -352,10 +385,17 @@ copy_scan_output() {
       fi
 
       mkdir -p "${COPY_SCANS_TO}" 2>/dev/null || true
-      if cp -f "${copy_file}" "${COPY_SCANS_TO}/"; then
-        button_log "info" "copied output to ${COPY_SCANS_TO}/$(basename "${copy_file}")"
+      local copy_name copy_tmp
+      copy_name="$(basename "${copy_file}")"
+      copy_name="${copy_name/.paperless./.}"
+      copy_tmp="${COPY_SCANS_TO}/.${copy_name}.part"
+      if ! target_accepts_file "${copy_file}"; then
+        button_log "warn" "copy skipped: target does not accept file type: ${copy_file}"
+      elif cp -f "${copy_file}" "${copy_tmp}" && mv -f "${copy_tmp}" "${COPY_SCANS_TO}/${copy_name}"; then
+        button_log "info" "copied output to ${COPY_SCANS_TO}/${copy_name}"
         copied_to_target="true"
       else
+        rm -f "${copy_tmp}"
         button_log "error" "copy failed target=${COPY_SCANS_TO} file=${copy_file}"
       fi
 
@@ -492,25 +532,22 @@ _merge_pages() {
     return 0
   fi
 
-  # Mehrere Seiten — zu PDF zusammenfassen
-  local pdf_output="${output_file%.*}.pdf"
-  if command -v convert >/dev/null 2>&1; then
-    if convert "${pages[@]}" -strip -compress jpeg -quality 90 "${pdf_output}" \
-       >>"${BROTHER_BUTTON_LOG_FILE}" 2>&1 && [[ -s "${pdf_output}" ]]; then
-      button_log "info" "merged ${page_count} pages into ${pdf_output}"
-      rm -rf "${tmpdir}"
-      printf '%s\n' "${pdf_output}"
-      return 0
-    fi
-    button_log "warn" "convert merge failed, using first page only"
-  else
-    button_log "warn" "convert not found, using first page only"
+  # Mehrere Seiten -> ein PDF (sonst mehrseitige TIF). Nie nur die erste
+  # Seite behalten: schlaegt alles fehl, bleiben alle Seiten im Ausgabeordner.
+  local merged=""
+  if merged="$("${BROTHER_MERGE_PAGES}" "${output_file%.*}" "${pages[@]}" 2>>"${BROTHER_BUTTON_LOG_FILE}")" && [[ -s "${merged}" ]]; then
+    button_log "info" "merged ${page_count} pages into ${merged}"
+    rm -rf "${tmpdir}"
+    printf '%s\n' "${merged}"
+    return 0
   fi
 
-  mv "${pages[0]}" "${output_file%.*}.tif"
+  local keep_dir="${output_file%.*}_pages"
+  mkdir -p "${keep_dir}"
+  mv -f "${pages[@]}" "${keep_dir}/"
   rm -rf "${tmpdir}"
-  printf '%s\n' "${output_file%.*}.tif"
-  return 0
+  button_log "error" "merge of ${page_count} pages failed, pages kept in ${keep_dir} (not copied)"
+  return 1
 }
 
 scan_via_profile() {
