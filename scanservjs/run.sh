@@ -4,7 +4,7 @@ set -euo pipefail
 CONFIG_PATH="/data/options.json"
 DELIMITER="${DELIMITER:-;}"
 APP_DIR="${APP_DIR:-}"
-RUNTIME_REVISION="2026-11-30-r32"
+RUNTIME_REVISION="2026-11-30-r33"
 DEVICE_CACHE_DIR="/data/scanservjs"
 BROTHER_DEB_CACHE_DIR="/data/brother-cache"
 
@@ -790,6 +790,178 @@ brother_device_list() {
   printf "%s\n" "$value" | grep -Eo 'brother[0-9]+:net[0-9]+;dev[0-9]+' | awk '!seen[$0]++' || true
 }
 
+# --- Fax senden (Option fax_enable) -------------------------------------------
+# CUPS laeuft nur im Container und hoert nur auf einen Unix-Socket; wegen
+# host_network darf es keinen Netzwerk-Port oeffnen. Der Brother-PC-FAX-Treiber
+# (brmfcfaxdrv) legt die Warteschlange BRFAX an; sie zeigt auf brother_scanner_ip.
+FAX_DRIVER_URL_DEFAULT="https://download.brother.com/welcome/dlf105191/brmfcfaxdrv-2.0.2-3.amd64.deb"
+FAX_DRIVER_SHA256_DEFAULT="386ce26f24f8e0b9589e8b622cc55b773aa0f200c24843d6b86b02fc5a13bdd9"
+FAX_QUEUE="BRFAX"
+FAX_DATA_DIR="/data/fax"
+CUPS_SOCKET="/run/cups/cups.sock"
+
+write_cupsd_conf() {
+  mkdir -p /etc/cups /run/cups /var/spool/cups /var/log/cups /var/cache/cups
+  cat > /etc/cups/cupsd.conf <<CUPSCONF
+# Addon scanservjs: nur Unix-Socket, kein Netzwerk-Port, kein Browsing.
+Listen ${CUPS_SOCKET}
+Browsing Off
+BrowseLocalProtocols none
+DefaultAuthType None
+WebInterface No
+LogLevel warn
+MaxLogSize 1m
+PreserveJobHistory 50
+PreserveJobFiles No
+<Location />
+  Order allow,deny
+  Allow localhost
+</Location>
+<Location /admin>
+  Order allow,deny
+  Allow localhost
+</Location>
+<Policy default>
+  <Limit All>
+    Order deny,allow
+  </Limit>
+</Policy>
+CUPSCONF
+  # cups-files.conf: Root darf Warteschlangen anlegen, keine Systemgruppe noetig.
+  if [[ -f /etc/cups/cups-files.conf ]]; then
+    sed -i -E 's/^#?[[:space:]]*SystemGroup.*/SystemGroup root lpadmin/' /etc/cups/cups-files.conf
+  fi
+}
+
+cupsd_running() {
+  local p
+  for p in /proc/[0-9]*/comm; do
+    [[ "$(cat "$p" 2>/dev/null)" == "cupsd" ]] && return 0
+  done
+  return 1
+}
+
+start_cupsd() {
+  if ! command -v cupsd >/dev/null 2>&1; then
+    err "cupsd fehlt im Image - Fax nicht verfuegbar"
+    return 1
+  fi
+  write_cupsd_conf
+  if ! cupsd_running; then
+    cupsd || { err "cupsd startet nicht"; return 1; }
+  fi
+  local _try
+  for _try in 1 2 3 4 5 6 7 8 9 10; do
+    if lpstat -r >/dev/null 2>&1; then
+      log "CUPS laeuft (Socket ${CUPS_SOCKET}, kein Netzwerk-Port)"
+      return 0
+    fi
+    sleep 0.5
+  done
+  err "CUPS antwortet nicht auf ${CUPS_SOCKET}"
+  return 1
+}
+
+install_fax_driver() {
+  local url="$1" sha="$2"
+  local cache="${BROTHER_DEB_CACHE_DIR}/brmfcfaxdrv.amd64.deb"
+  if command -v brpcfax >/dev/null 2>&1; then
+    log "brmfcfaxdrv bereits installiert"
+    return 0
+  fi
+  mkdir -p "${BROTHER_DEB_CACHE_DIR}" 2>/dev/null || true
+  local deb
+  deb="$(mktemp /tmp/brmfcfaxdrv.XXXXXX.deb)"
+  if [[ -s "$cache" ]]; then
+    log "brmfcfaxdrv aus Cache: ${cache}"
+    cp -f "$cache" "$deb"
+  else
+    log "Lade brmfcfaxdrv: ${url}"
+    if ! curl -fL --retry 3 --retry-delay 2 -o "$deb" "$url"; then
+      rm -f "$deb"
+      err "Download brmfcfaxdrv fehlgeschlagen"
+      return 1
+    fi
+  fi
+  if [[ -n "$sha" && "$sha" != "null" ]]; then
+    if ! echo "${sha}  ${deb}" | sha256sum -c - >/dev/null 2>&1; then
+      rm -f "$deb" "$cache"
+      err "SHA256 von brmfcfaxdrv stimmt nicht (erwartet ${sha}) - Paket verworfen"
+      return 1
+    fi
+  else
+    warn "Keine SHA256 fuer brmfcfaxdrv hinterlegt - Paket ungeprueft"
+  fi
+  if ! dpkg -i "$deb"; then
+    rm -f "$deb"
+    err "dpkg -i brmfcfaxdrv fehlgeschlagen"
+    return 1
+  fi
+  cp -f "$deb" "$cache" 2>/dev/null || true
+  rm -f "$deb"
+  command -v brpcfax >/dev/null 2>&1 || { err "brpcfax fehlt nach der Installation"; return 1; }
+}
+
+fax_ppd_path() {
+  local f
+  for f in /opt/brother/fax/brmfcfax/cupswrapper/brfax_cups.ppd /usr/share/cups/model/brfax_cups.ppd /usr/share/ppd/brfax_cups.ppd; do
+    [[ -f "$f" ]] && { printf "%s\n" "$f"; return 0; }
+  done
+  return 1
+}
+
+configure_fax_queue() {
+  local uri="$1" ppd
+  if ! ppd="$(fax_ppd_path)"; then
+    if lpstat -p "${FAX_QUEUE}" >/dev/null 2>&1; then
+      log "Fax-Warteschlange ${FAX_QUEUE} vom Treiber angelegt, setze nur das Ziel"
+      lpadmin -p "${FAX_QUEUE}" -v "$uri" -E
+      return $?
+    fi
+    err "Fax-PPD nicht gefunden und keine Warteschlange ${FAX_QUEUE} vorhanden"
+    return 1
+  fi
+  lpadmin -p "${FAX_QUEUE}" -v "$uri" -P "$ppd" -E -o printer-error-policy=abort-job
+}
+
+setup_fax() {
+  local scanner_ip="$1"
+  local url sha uri
+  url="$(opt '.fax_driver_url // ""')"
+  sha="$(opt '.fax_driver_sha256 // ""')"
+  uri="$(opt '.fax_device_uri // ""')"
+  if ! is_set "$url"; then
+    url="${FAX_DRIVER_URL_DEFAULT}"
+    is_set "$sha" || sha="${FAX_DRIVER_SHA256_DEFAULT}"
+  fi
+  if ! is_set "$uri"; then
+    if ! is_set "$scanner_ip"; then
+      err "fax_enable: brother_scanner_ip (oder fax_device_uri) fehlt - Fax nicht verfuegbar"
+      return 1
+    fi
+    uri="lpd://${scanner_ip}/BINARY_P1"
+  fi
+  mkdir -p "${FAX_DATA_DIR}/outbox"
+  rm -f "${FAX_DATA_DIR}/outbox/"*.pdf 2>/dev/null || true
+  # Treiber VOR cupsd installieren: sein postinst ruft "lpinfo -v" auf, das bei
+  # laufendem CUPS das LAN nach Druckern absucht (SNMP/DNS-SD). Ohne cupsd
+  # scheitert das sofort; die Warteschlange legt danach configure_fax_queue an.
+  install_fax_driver "$url" "$sha" || return 1
+  start_cupsd || return 1
+  configure_fax_queue "$uri" || return 1
+  log "Fax-Warteschlange ${FAX_QUEUE} -> ${uri}"
+  log_cmd_output_timeout "lpstat -p ${FAX_QUEUE} -v ${FAX_QUEUE}" 5 lpstat -p "${FAX_QUEUE}" -v "${FAX_QUEUE}"
+}
+
+inject_fax_link() {
+  # Link "Fax" in der scanservjs-Oberflaeche (nur im Container, bei jedem Start neu).
+  local app_dir="$1" index
+  index="${app_dir}/client/index.html"
+  [[ -f "$index" ]] || return 0
+  grep -q 'addon-fax-link' "$index" && return 0
+  sed -i 's|</body>|<a id="addon-fax-link" href="./fax/" style="position:fixed;right:16px;bottom:16px;z-index:9999;padding:8px 14px;border-radius:20px;background:#1976d2;color:#fff;font:14px system-ui,sans-serif;text-decoration:none;box-shadow:0 2px 6px rgba(0,0,0,.3)">Fax</a></body>|' "$index"
+}
+
 main() {
   export SANED_NET_HOSTS AIRSCAN_DEVICES SCANIMAGE_LIST_IGNORE DEVICES OCR_LANG COPY_SCANS_TO
   export BROTHER_BUTTON_OUTPUT_DIR_OVERRIDE BROTHER_SCAN_SOURCE DATENFRESSER_ENABLED DATENFRESSER_INBOX
@@ -850,6 +1022,8 @@ main() {
   SCANSERVJS_SINGLE_SHEET_PIPELINES="$(opt 'if .single_sheet_pipelines == null then true else .single_sheet_pipelines end')"
   export SCANSERVJS_SINGLE_SHEET_PIPELINES
   log "Einzelblatt-Pipelines (je Seite ein Paperless-Dokument): ${SCANSERVJS_SINGLE_SHEET_PIPELINES}"
+  FAX_ENABLE="$(opt 'if .fax_enable == null then false else .fax_enable end')"
+  export FAX_ENABLE FAX_DATA_DIR FAX_QUEUE
 
   # Schnelle Brother-Erkennung: nur wenn ausschliesslich der Brother genutzt
   # wird (kein AirScan/saned/generische IP, keine fremden Eintraege in devices).
@@ -1004,6 +1178,21 @@ main() {
   fi
 
   log "Nutze scanservjs App-Verzeichnis: ${app_dir}"
+
+  if [[ "${FAX_ENABLE}" == "true" ]]; then
+    log "Fax senden aktiviert"
+    if setup_fax "$(opt '.brother_scanner_ip // ""')"; then
+      inject_fax_link "${app_dir}"
+    else
+      err "Fax-Einrichtung fehlgeschlagen - Fax-Seite zeigt den Fehler, scanservjs startet trotzdem"
+      inject_fax_link "${app_dir}"
+    fi
+    mkdir -p "${app_dir}/client/fax"
+    cp -f /opt/scanservjs-fax/index.html "${app_dir}/client/fax/index.html"
+  else
+    rm -rf "${app_dir}/client/fax"
+    [[ -f "${app_dir}/client/index.html" ]] && sed -i 's|<a id="addon-fax-link"[^>]*>Fax</a>||' "${app_dir}/client/index.html"
+  fi
   cd "${app_dir}"
   log "Starte scanservjs"
   exec node ./server/server.js
