@@ -1,0 +1,8 @@
+owl-brand 1.0.0
+Quelle: ~/Entwicklungsprojekte/owl-brand (lokales Repo, Marken-Vorlage "IoT OWL")
+Commit: 4680adf (IoT OWL Marken-Vorlage v1.0.0)
+Kopiert am: 2026-11-30, Variante A (Kopie), Dateien unveraendert.
+Enthalten: tokens/owl-tokens.css, css/owl-base.css, css/owl-components.css,
+           css/owl-motion.css, js/owl-motion.js, fonts/ (woff2, fonts.css, Lizenzen)
+Nicht von Hand aendern: neue Version aus owl-brand kopieren und diese Datei anpassen.
+Pruefen: (cd ui/owl-brand && sha256sum -c SHA256SUMS)

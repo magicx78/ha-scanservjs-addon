@@ -1,0 +1,192 @@
+/* IoT OWL – Bausteine. Braucht owl-tokens.css + owl-base.css.
+   Namen wie auf der Firmenseite (btn-primary, btn-ghost, section-label, status-dot),
+   neue Bausteine mit Präfix owl-. Hover-Effekte sind reine Farbe; Bewegung steckt in owl-motion.css. */
+
+/* ---------------------------------------------------------------- Buttons */
+.btn-primary, .btn-ghost, .btn-danger {
+  display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-2);
+  min-height: var(--touch-min);
+  font-family: var(--font-mono); font-size: var(--fs-small); font-weight: 700;
+  letter-spacing: var(--track-mono); text-transform: uppercase; line-height: 1.2;
+  padding: 12px 32px; border: 1px solid transparent; border-radius: 0;
+  cursor: pointer; text-decoration: none;
+  clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%);
+  transition: background-color var(--dur-base), color var(--dur-base), border-color var(--dur-base);
+}
+.btn-primary { background: var(--acid); color: var(--on-acid); }
+.btn-primary:hover { background: var(--teal); text-decoration: none; }
+.btn-ghost { background: transparent; color: var(--text); border-color: rgba(255,255,255,.15); font-weight: 500; }
+.btn-ghost:hover { border-color: var(--acid); color: var(--acid); text-decoration: none; }
+.btn-danger { background: var(--pink); color: var(--on-pink); }
+.btn-danger:hover { background: #ff3da3; text-decoration: none; }
+/* clip-path schneidet äußere Umrisse ab – Fokus deshalb nach innen */
+.btn-primary:focus-visible, .btn-danger:focus-visible { outline: 2px solid #000; outline-offset: -6px; }
+.btn-ghost:focus-visible { outline: 1px solid var(--acid); outline-offset: -6px; color: var(--acid); }
+:is(.btn-primary, .btn-ghost, .btn-danger):disabled,
+:is(.btn-primary, .btn-ghost, .btn-danger)[aria-disabled="true"] { opacity: .4; cursor: not-allowed; }
+.btn-sm { min-height: 32px; padding: 6px 18px; font-size: 11px; }
+.btn-block { width: 100%; }
+
+/* ---------------------------------------------------------------- Abschnittskopf  „01 · Leistungen“ */
+.section-label {
+  display: flex; align-items: center; gap: var(--sp-3);
+  font-family: var(--font-mono); font-size: var(--fs-label);
+  letter-spacing: var(--track-label); text-transform: uppercase;
+  color: var(--acid); margin: 0 0 var(--sp-3);
+}
+.section-label::before { content: ''; flex: 0 0 32px; height: 1px; background: var(--acid); }
+.section-label .num { color: var(--pink); }
+.section-title { font-size: var(--fs-h2); margin-bottom: 20px; }
+.section-title span { color: var(--acid); }
+.section-body { color: var(--muted); max-width: 560px; line-height: 1.8; }
+
+/* ---------------------------------------------------------------- Karten */
+.owl-card {
+  position: relative;
+  background: var(--surface);
+  border: 1px solid var(--border); border-radius: var(--radius-card);
+  padding: 28px;
+  transition: border-color var(--dur-base);
+}
+.owl-card:hover { border-color: rgba(170,255,0,.4); }
+.owl-card > :last-child { margin-bottom: 0; }
+.owl-card h3, .owl-card h4 { margin-bottom: 10px; }
+.owl-card p { font-size: 14px; color: var(--muted); }
+.owl-card .owl-tag {
+  font-family: var(--font-mono); font-size: 9px; letter-spacing: .3em;
+  text-transform: uppercase; color: var(--pink); margin-bottom: var(--sp-3);
+}
+/* Akzentkante links wie die Leistungskarten der Seite */
+.owl-card--accent::before {
+  content: ''; position: absolute; left: -1px; top: -1px; bottom: -1px; width: 3px;
+  background: var(--acid); border-radius: var(--radius-card) 0 0 var(--radius-card);
+}
+.owl-card__num {
+  position: absolute; top: var(--sp-5); right: var(--sp-5);
+  font-family: var(--font-mono); font-size: 11px; letter-spacing: .2em; color: rgba(170,255,0,.3);
+}
+/* Messwert-Kachel */
+.owl-stat { display: block; font-family: var(--font-head); font-size: 36px; font-weight: 700; color: var(--acid); line-height: 1.1; }
+.owl-stat-label { font-family: var(--font-mono); font-size: var(--fs-label); letter-spacing: .3em; text-transform: uppercase; color: var(--muted); }
+
+/* ---------------------------------------------------------------- Status-Punkte */
+.status-item {
+  display: inline-flex; align-items: center; gap: var(--sp-2);
+  font-family: var(--font-mono); font-size: 11px; letter-spacing: .15em; color: var(--muted);
+}
+.status-dot {
+  display: inline-block; flex: none; width: 8px; height: 8px; border-radius: 50%;
+  background: var(--acid);
+}
+.status-dot.ok   { background: var(--acid); }
+.status-dot.info, .status-dot.teal { background: var(--teal); }
+.status-dot.warn { background: var(--warn); }
+.status-dot.err,  .status-dot.pink { background: var(--pink); }
+.status-dot.off  { background: transparent; box-shadow: inset 0 0 0 1px var(--muted); }
+
+/* ---------------------------------------------------------------- Badge */
+.owl-badge {
+  display: inline-flex; align-items: center; gap: 6px;
+  font-family: var(--font-mono); font-size: var(--fs-label); line-height: 1.4;
+  letter-spacing: .3em; text-transform: uppercase;
+  color: var(--acid); background: rgba(170,255,0,.05);
+  border: 1px solid var(--border); border-radius: var(--radius-pill);
+  padding: 5px 14px;
+}
+.owl-badge.pink { color: var(--pink); background: rgba(255,0,136,.06); border-color: rgba(255,0,136,.25); }
+.owl-badge.teal { color: var(--teal); background: rgba(0,255,170,.05); border-color: rgba(0,255,170,.2); }
+.owl-badge.warn { color: var(--warn); background: rgba(255,196,0,.06); border-color: rgba(255,196,0,.25); }
+.owl-badge.solid { background: var(--acid); color: var(--on-acid); border-color: var(--acid); }
+
+/* ---------------------------------------------------------------- Formulare */
+.owl-field { display: flex; flex-direction: column; gap: 6px; margin-bottom: var(--sp-4); }
+.owl-field > label, .owl-label {
+  font-family: var(--font-mono); font-size: var(--fs-label);
+  letter-spacing: .3em; text-transform: uppercase; color: var(--muted);
+}
+.owl-input,
+.owl-field input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+.owl-field select,
+.owl-field textarea {
+  width: 100%; min-height: var(--touch-min);
+  background: var(--surface); color: var(--text);
+  border: 1px solid var(--border); border-radius: var(--radius-field);
+  font-family: var(--font-mono); font-size: var(--fs-mono);
+  padding: 10px 14px;
+  transition: border-color var(--dur-base);
+}
+.owl-field textarea { min-height: 120px; resize: vertical; }
+.owl-field select option { background: var(--bg); }
+.owl-input:focus, .owl-field :is(input, select, textarea):focus { outline: none; border-color: var(--acid); box-shadow: 0 0 0 1px var(--acid); }
+.owl-field :is(input, select, textarea)::placeholder { color: var(--muted); opacity: 1; }
+.owl-field :is(input, select, textarea):disabled { opacity: .45; cursor: not-allowed; }
+.owl-field .owl-hint { font-size: var(--fs-small); color: var(--muted); }
+.owl-field.is-error :is(input, select, textarea) { border-color: var(--pink); }
+.owl-field.is-error .owl-hint { color: var(--pink); }
+.owl-check { display: inline-flex; align-items: center; gap: var(--sp-2); cursor: pointer; min-height: var(--touch-min); }
+.owl-check input { accent-color: var(--acid); width: 18px; height: 18px; margin: 0; }
+.owl-form-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 0 var(--sp-4); }
+
+/* ---------------------------------------------------------------- Tabellen */
+.owl-table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: var(--radius-card); }
+.owl-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.owl-table th {
+  text-align: left; font-family: var(--font-mono); font-weight: 500;
+  font-size: var(--fs-label); letter-spacing: .25em; text-transform: uppercase;
+  color: var(--acid); background: var(--bg2);
+  padding: 12px 16px; border-bottom: 1px solid var(--border); white-space: nowrap;
+}
+.owl-table td { padding: 12px 16px; border-bottom: 1px solid var(--border); vertical-align: top; }
+.owl-table tr:last-child td { border-bottom: 0; }
+.owl-table tbody tr:hover { background: rgba(170,255,0,.03); }
+.owl-table .num { font-family: var(--font-mono); text-align: right; white-space: nowrap; }
+
+/* ---------------------------------------------------------------- Toasts / Hinweise */
+.owl-toasts {
+  position: fixed; z-index: 1000; right: var(--sp-4); bottom: var(--sp-4);
+  display: flex; flex-direction: column; gap: var(--sp-2);
+  width: min(380px, calc(100vw - 2 * var(--sp-4)));
+  pointer-events: none;
+}
+.owl-toast {
+  pointer-events: auto;
+  display: flex; align-items: flex-start; gap: var(--sp-3);
+  background: var(--bg2); color: var(--text);
+  border: 1px solid var(--border); border-left: 3px solid var(--acid);
+  border-radius: var(--radius-card); box-shadow: var(--shadow-card);
+  padding: 12px 16px; font-size: 14px; line-height: 1.5;
+}
+.owl-toast strong { display: block; font-family: var(--font-mono); font-size: 11px; font-weight: 500; letter-spacing: .2em; text-transform: uppercase; color: var(--acid); }
+.owl-toast.info { border-left-color: var(--teal); }
+.owl-toast.info strong { color: var(--teal); }
+.owl-toast.warn { border-left-color: var(--warn); }
+.owl-toast.warn strong { color: var(--warn); }
+.owl-toast.err  { border-left-color: var(--pink); }
+.owl-toast.err strong { color: var(--pink); }
+.owl-toast .owl-toast__close {
+  margin-left: auto; background: none; border: 0; color: var(--muted); cursor: pointer;
+  font: inherit; font-size: 18px; line-height: 1; padding: 0 4px; min-width: 32px; min-height: 32px;
+}
+.owl-toast .owl-toast__close:hover { color: var(--text); }
+.owl-toasts--inline { position: static; width: auto; }
+/* Hinweis im Seitenfluss: .owl-toast in einem .owl-toasts--inline-Container */
+
+/* ---------------------------------------------------------------- Kopfleiste */
+.owl-nav {
+  position: sticky; top: 0; z-index: 100;
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-2) var(--sp-4);
+  min-height: 56px; padding: var(--sp-2) var(--gutter);
+  background: rgba(2,1,10,.92);
+  border-bottom: 1px solid var(--border);
+}
+.owl-logo {
+  display: inline-flex; align-items: center; gap: var(--sp-3);
+  font-family: var(--font-head); font-size: 13px; font-weight: 700;
+  letter-spacing: .25em; color: var(--acid); text-decoration: none; white-space: nowrap;
+}
+.owl-logo:hover { text-decoration: none; }
+.owl-logo .status-dot { width: 8px; height: 8px; }
+@media (max-width: 600px) {
+  .owl-nav { padding-inline: var(--gutter-mobile); }
+  .owl-card { padding: 20px; }
+}

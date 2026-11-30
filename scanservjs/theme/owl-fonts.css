@@ -1,5 +1,0 @@
-/* Owl-Theme: Schriften lokal (nur latin). Lizenzen in fonts/. */
-@font-face { font-family: 'Barlow'; font-style: normal; font-weight: 400; font-display: swap; src: url(fonts/barlow-latin-400.woff2) format('woff2'); }
-@font-face { font-family: 'Barlow'; font-style: normal; font-weight: 600; font-display: swap; src: url(fonts/barlow-latin-600.woff2) format('woff2'); }
-@font-face { font-family: 'JetBrains Mono'; font-style: normal; font-weight: 300 700; font-display: swap; src: url(fonts/jetbrains-mono-latin-variable.woff2) format('woff2'); }
-@font-face { font-family: 'Syncopate'; font-style: normal; font-weight: 700; font-display: swap; src: url(fonts/syncopate-latin-700.woff2) format('woff2'); }
