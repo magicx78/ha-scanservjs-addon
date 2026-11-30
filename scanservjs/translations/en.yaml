@@ -119,6 +119,9 @@ configuration:
   datenfresser_path:
     name: Datenfresser inbox
     description: "Target folder for the extra copy. Default: /share/datenfresser/inbox"
+  ui_theme:
+    name: User interface design
+    description: "owl = IoT OWL IT design (dark, accent colours, subtle animations, local fonts). standard = interface as shipped. Functions are the same in both. Default: owl."
   fax_enable:
     name: Send faxes
     description: "Installs CUPS and the Brother PC-FAX driver (brmfcfaxdrv) and shows the 'Fax' page (link bottom right in the web UI). Needs brother_scanner_ip. Every send is confirmed first; a copy goes to copy_scans_to. Default: off."

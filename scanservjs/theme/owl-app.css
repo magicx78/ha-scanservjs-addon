@@ -1,0 +1,163 @@
+/* Owl-Theme fuer die scanservjs-Oberflaeche (Option ui_theme: owl).
+   Nur Farben, Schriften und dezente Effekte. Greift nicht in Logik oder
+   Layout ein: Vuetify-Farben werden ueber seine Theme-Variablen gesetzt.
+   Animationen nur ueber transform/opacity; prefers-reduced-motion wird beachtet. */
+:root {
+  --acid: #aaff00; --pink: #ff0088; --teal: #00ffaa;
+  --bg: #02010a; --bg2: #060412;
+  --surface: rgba(15,30,5,.55); --border: rgba(170,255,0,.12);
+  --text: #d8f0c0; --muted: rgba(200,240,170,.62);
+  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+  --font-body: 'Barlow', system-ui, sans-serif;
+  --font-head: 'Syncopate', 'Barlow', sans-serif;
+}
+
+/* Vuetify 3: Theme-Variablen (RGB-Tripel) fuer hell und dunkel ueberschreiben. */
+.v-theme--light, .v-theme--dark {
+  --v-theme-background: 2,1,10 !important;
+  --v-theme-surface: 10,14,12 !important;
+  --v-theme-surface-bright: 16,24,14 !important;
+  --v-theme-surface-variant: 216,240,192 !important;
+  --v-theme-on-surface-variant: 2,1,10 !important;
+  --v-theme-on-background: 216,240,192 !important;
+  --v-theme-on-surface: 216,240,192 !important;
+  --v-theme-on-surface-bright: 216,240,192 !important;
+  --v-theme-primary: 170,255,0 !important;
+  --v-theme-on-primary: 0,0,0 !important;
+  --v-theme-secondary: 0,255,170 !important;
+  --v-theme-on-secondary: 0,0,0 !important;
+  --v-theme-error: 255,0,136 !important;
+  --v-theme-on-error: 0,0,0 !important;
+  --v-theme-info: 0,255,170 !important;
+  --v-theme-success: 170,255,0 !important;
+  --v-theme-warning: 255,0,136 !important;
+  --v-border-color: 170,255,0 !important;
+  --v-border-opacity: .18 !important;
+  --v-high-emphasis-opacity: .92 !important;
+  --v-medium-emphasis-opacity: .70 !important;
+  --v-disabled-opacity: .45 !important;
+  --v-theme-overlay-multiplier: 1 !important;
+}
+
+html { background: var(--bg); }
+body { background: transparent; color: var(--text); }
+::selection { background: var(--acid); color: #000; }
+
+.v-application {
+  background: transparent !important;
+  color: var(--text) !important;
+  font-family: var(--font-body) !important;
+}
+.v-application .text-h1, .v-application .text-h2, .v-application .text-h3,
+.v-application .text-h4, .v-application .text-h5, .v-application .text-h6,
+.v-toolbar-title { font-family: var(--font-head) !important; letter-spacing: .12em !important; }
+/* Mono nur fuer Knoepfe, Reiter und Chips. Feldbeschriftungen bleiben in
+   Barlow ohne Sperrung, damit nichts abgeschnitten wird. */
+.v-btn, .v-tab, .v-chip, .v-slider-thumb__label { font-family: var(--font-mono) !important; }
+.v-label, .v-field-label, .v-messages, .v-list-item-title { letter-spacing: normal !important; }
+.v-btn { letter-spacing: .14em !important; }
+
+/* Hintergrund: Raster + drei weiche Farbflecken (Blobs). Eine einzige feste
+   Ebene hinter allem, klickt nie mit (pointer-events: none). */
+body::before, body::after {
+  content: ''; position: fixed; pointer-events: none; z-index: -1;
+}
+body::before {
+  inset: 0;
+  background-image:
+    linear-gradient(rgba(170,255,0,.025) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(170,255,0,.025) 1px, transparent 1px);
+  background-size: 60px 60px;
+}
+body::after {
+  inset: -20vmax;
+  background:
+    radial-gradient(closest-side, rgba(170,255,0,.12), transparent) 0 0 / 60vmax 60vmax no-repeat,
+    radial-gradient(closest-side, rgba(255,0,136,.10), transparent) 100% 100% / 45vmax 45vmax no-repeat,
+    radial-gradient(closest-side, rgba(0,255,170,.08), transparent) 70% 45% / 35vmax 35vmax no-repeat;
+  animation: owl-drift 24s ease-in-out infinite;
+  will-change: transform;
+}
+@keyframes owl-drift {
+  0%, 100% { transform: translate3d(0,0,0) scale(1); }
+  33% { transform: translate3d(2vmax,-1.5vmax,0) scale(1.03); }
+  66% { transform: translate3d(-1vmax,2vmax,0) scale(.97); }
+}
+
+/* Kopfleiste */
+.v-app-bar.v-toolbar, .v-toolbar.bg-accent-4 {
+  background: rgba(2,1,10,.85) !important;
+  color: var(--text) !important;
+  border-bottom: 1px solid var(--border) !important;
+  backdrop-filter: blur(12px);
+}
+.v-toolbar-title { color: var(--acid) !important; font-size: 15px !important; font-weight: 700; }
+.v-toolbar-title__placeholder { display: flex; align-items: center; white-space: nowrap; }
+.v-toolbar-title__placeholder::before {
+  content: ''; flex: none; width: 8px; height: 8px; margin-right: 12px;
+  border-radius: 50%; background: var(--acid);
+  animation: owl-blink 1.4s infinite;
+}
+@keyframes owl-blink { 0%,100% { opacity: 1; } 50% { opacity: .25; } }
+
+@media (max-width: 600px) {
+  .v-toolbar-title { font-size: 13px !important; letter-spacing: .04em !important; }
+}
+
+/* Seitenmenue, Karten, Dialoge, Listen */
+.v-navigation-drawer, .v-card, .v-sheet, .v-list, .v-table, .v-expansion-panel, .v-overlay__content > .v-card {
+  background-color: rgba(10,14,12,.92) !important;
+  color: var(--text) !important;
+}
+.v-card, .v-expansion-panel { border: 1px solid var(--border); }
+.v-navigation-drawer { border-color: var(--border) !important; }
+.v-divider { border-color: var(--border) !important; opacity: 1 !important; }
+.v-table > .v-table__wrapper > table > tbody > tr:hover > td { background: rgba(170,255,0,.05); }
+
+/* Farbige Knoepfe von scanservjs (Vorschau gruen, Scannen blau, Leeren gelb) */
+.v-application .text-green { color: var(--acid) !important; }
+.v-application .text-blue, .v-application .text-primary { color: var(--teal) !important; }
+.v-application .text-amber { color: var(--pink) !important; }
+.v-btn--variant-tonal { border: 1px solid currentColor; }
+.v-btn--variant-tonal .v-btn__underlay { opacity: .06 !important; }
+.v-btn { transition: transform .2s ease, background-color .2s ease, color .2s ease !important; }
+.v-btn:not(.v-btn--disabled):hover { transform: translateY(-1px); }
+.v-btn--variant-elevated, .v-btn--variant-flat { box-shadow: none !important; }
+
+/* Eingabefelder und Regler */
+.v-field { color: var(--text); }
+.v-field--focused .v-field__outline, .v-field--focused .v-field-label { color: var(--acid) !important; }
+.v-slider-track__fill, .v-slider-thumb__surface { background-color: var(--acid) !important; color: var(--acid) !important; }
+.v-slider-track__background { background-color: rgba(216,240,192,.35) !important; }
+.v-checkbox .v-selection-control--dirty .v-icon, .v-switch .v-selection-control--dirty .v-switch__thumb { color: var(--acid) !important; }
+
+/* Meldungen unten */
+.v-snackbar__wrapper { border: 1px solid var(--border); background: rgba(10,14,12,.96) !important; color: var(--text) !important; }
+.v-snackbar .bg-error, .v-snackbar__wrapper.bg-error { border-color: var(--pink) !important; color: var(--pink) !important; }
+
+/* Vorschaubild: duenner Rahmen im Akzent */
+.v-main img { outline: 1px solid var(--border); }
+
+/* Fax-Knopf des Addons */
+#addon-fax-link {
+  background: var(--acid) !important; color: #000 !important;
+  font-family: var(--font-mono) !important; letter-spacing: .2em; text-transform: uppercase; font-size: 12px !important;
+  font-weight: 700; border-radius: 0 !important; box-shadow: none !important;
+  clip-path: polygon(8px 0%, 100% 0%, calc(100% - 8px) 100%, 0% 100%);
+  padding: 10px 22px !important;
+  transition: background-color .2s ease, transform .2s ease;
+}
+#addon-fax-link:hover { background: var(--teal) !important; transform: translateY(-2px); }
+
+/* Sanftes Einblenden des Inhalts beim Laden (nur transform/opacity) */
+.v-main > * { animation: owl-fade-up .6s ease both; }
+@keyframes owl-fade-up { from { opacity: 0; transform: translate3d(0,16px,0); } to { opacity: 1; transform: none; } }
+
+/* Fokus immer gut sichtbar */
+:focus-visible { outline: 2px solid var(--teal) !important; outline-offset: 2px; }
+#addon-fax-link:focus-visible { outline: 2px solid var(--teal) !important; outline-offset: 3px; clip-path: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+html.owl-still *, html.owl-still *::before, html.owl-still *::after { animation: none !important; transition: none !important; }

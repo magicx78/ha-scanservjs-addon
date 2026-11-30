@@ -4,7 +4,7 @@ set -euo pipefail
 CONFIG_PATH="/data/options.json"
 DELIMITER="${DELIMITER:-;}"
 APP_DIR="${APP_DIR:-}"
-RUNTIME_REVISION="2026-11-30-r35"
+RUNTIME_REVISION="2026-11-30-r36"
 DEVICE_CACHE_DIR="/data/scanservjs"
 BROTHER_DEB_CACHE_DIR="/data/brother-cache"
 
@@ -1032,6 +1032,36 @@ inject_fax_link() {
   sed -i 's|</body>|<a id="addon-fax-link" href="./fax/" style="position:fixed;right:16px;bottom:16px;z-index:9999;padding:8px 14px;border-radius:20px;background:#1976d2;color:#fff;font:14px system-ui,sans-serif;text-decoration:none;box-shadow:0 2px 6px rgba(0,0,0,.3)">Fax</a></body>|' "$index"
 }
 
+# --- Oberflaechen-Theme (Option ui_theme) ------------------------------------
+# owl: zusaetzliche CSS-Dateien (und lokale Schriften) per <link> in die
+# index.html von scanservjs und der Fax-Seite. Kein Eingriff in das gebuendelte
+# JS. standard: alle Zusaetze entfernen, die Oberflaeche ist wie ausgeliefert.
+apply_ui_theme() {
+  local app_dir="$1" theme="$2" f
+  local index="${app_dir}/client/index.html" fax="${app_dir}/client/fax/index.html"
+  for f in "$index" "$fax"; do
+    [[ -f "$f" ]] && sed -i '/data-addon-owl-theme/d' "$f"
+  done
+  rm -rf "${app_dir}/client/theme"
+  if [[ "$theme" != "owl" ]]; then
+    log "UI-Theme: standard"
+    return 0
+  fi
+  if [[ ! -d /opt/scanservjs-theme ]]; then
+    warn "UI-Theme owl fehlt im Image - verwende standard"
+    return 0
+  fi
+  cp -r /opt/scanservjs-theme "${app_dir}/client/theme"
+  local still='<script data-addon-owl-theme>try{if(localStorage.getItem("owl-still")==="1")document.documentElement.classList.add("owl-still")}catch(e){}</script>'
+  if [[ -f "$index" ]]; then
+    sed -i "s|</head>|<link data-addon-owl-theme rel=\"preload\" href=\"./theme/fonts/barlow-latin-400.woff2\" as=\"font\" type=\"font/woff2\" crossorigin>\n<link data-addon-owl-theme rel=\"stylesheet\" href=\"./theme/owl-fonts.css\">\n<link data-addon-owl-theme rel=\"stylesheet\" href=\"./theme/owl-app.css\">\n${still}\n</head>|" "$index"
+  fi
+  if [[ -f "$fax" ]]; then
+    sed -i "s|</head>|<link data-addon-owl-theme rel=\"preload\" href=\"../theme/fonts/jetbrains-mono-latin-variable.woff2\" as=\"font\" type=\"font/woff2\" crossorigin>\n<link data-addon-owl-theme rel=\"stylesheet\" href=\"../theme/owl-fonts.css\">\n<link data-addon-owl-theme rel=\"stylesheet\" href=\"../theme/owl-fax.css\">\n</head>|" "$fax"
+  fi
+  log "UI-Theme: owl"
+}
+
 # --- Fax-Drucker HA-Fax (Option fax_printer_enable) ----------------------------
 # Netzwerkdrucker im LAN (IPP Everywhere/AirPrint). Die Warteschlange sendet
 # nicht selbst: das Backend faxinbox legt den Auftrag als PDF fuer das
@@ -1380,6 +1410,7 @@ main() {
     rm -rf "${app_dir}/client/fax"
     [[ -f "${app_dir}/client/index.html" ]] && sed -i 's|<a id="addon-fax-link"[^>]*>Fax</a>||' "${app_dir}/client/index.html"
   fi
+  apply_ui_theme "${app_dir}" "$(opt '.ui_theme // "owl"')"
   cd "${app_dir}"
   log "Starte scanservjs"
   local helpers=()
