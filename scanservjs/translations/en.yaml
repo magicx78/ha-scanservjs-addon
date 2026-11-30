@@ -29,6 +29,9 @@ configuration:
   output_dir:
     name: scanservjs output folder
     description: Persistent folder for finished scans (web UI and Brother buttons). Empty = inside container, lost on restart.
+  single_sheet_pipelines:
+    name: Single-sheet pipelines
+    description: "Adds the 'PDF Einzelblaetter' formats to the web UI. Each page of an ADF stack becomes its own Paperless document. Default: on."
   brother_enable:
     name: Enable Brother support
     description: Activates optional Brother brscan4 setup logic.

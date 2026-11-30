@@ -1,5 +1,14 @@
 # Changelog
 
+## [scanservjs 1.4.0] - 2026-11-30
+
+### Added
+- **Einzelblatt-Stapel:** Zwei neue Formate in der Web-UI, `PDF Einzelblaetter (JPG | je Seite ein Dokument)` und `PDF Einzelblaetter (verlustfrei | je Seite ein Dokument)`. Ein ADF-Stapel aus Einzelblaettern landet als einzelne PDFs (`scan_<Zeit>_p01.pdf`, `_p02.pdf`, ...) in `copy_scans_to`, Paperless legt je Seite ein Dokument an. Alle Seiten werden erst ausgepackt, dann einzeln atomar kopiert. Alle anderen Formate fuegen wie bisher zu einem Dokument zusammen, nie ZIP. Neue Option `single_sheet_pipelines` (Standard an).
+
+### Fixed
+- **Alle Standard-PDF-Pipelines der Web-UI scheiterten (ab 1.3.0 / jedem Neubau):** Beim Image-Build kommt ImageMagick `6.9.11.60+dfsg-1.6+deb12u15`, das die Regel `<policy domain="path" rights="none" pattern="@*"/>` durchsetzt. `convert @- scan-0000.pdf` (Dateiliste von stdin, in allen scanservjs-PDF-Pipelines) bricht dann mit "not allowed by the security policy" ab. Das Dockerfile schaltet genau diese Regel ab und prueft `convert @-` beim Build.
+- Atomare Kopie raeumt bei einem Fehler die `.name.part`-Datei im Zielordner weg.
+
 ## [scanservjs 1.3.2 / scanservjs-ai 2.7.1] - 2026-11-30
 
 ### Fixed

@@ -99,9 +99,93 @@ async function copyAtomic(source, destinationDir) {
   const name = path.basename(source);
   const destination = path.join(destinationDir, name);
   const temp = path.join(destinationDir, `.${name}.part`);
-  await fs.copyFile(source, temp);
-  await fs.rename(temp, destination);
+  try {
+    await fs.copyFile(source, temp);
+    await fs.rename(temp, destination);
+  } catch (error) {
+    await fs.rm(temp, { force: true }).catch(() => {});
+    throw error;
+  }
   return destination;
+}
+
+/**
+ * Einzelblatt-Modus: Pipelines, die je gescannter Seite ein eigenes PDF
+ * erzeugen. scanservjs 3.0.3 packt mehrere Ausgabedateien in ein ZIP; ein ZIP
+ * aus lauter PDFs entsteht nur durch diese Pipelines (die Standard-PDF-
+ * Pipelines liefern immer genau eine Datei). afterScan erkennt das am Inhalt
+ * und legt jede Seite als eigenes Dokument im consume-Ordner ab.
+ * Die Seiten werden ueber eine Zaehlvariable nummeriert, damit die
+ * Reihenfolge des Stapels erhalten bleibt.
+ */
+const SINGLE_SHEET_PIPELINES = [
+  {
+    extension: 'pdf',
+    description: 'PDF Einzelblaetter (JPG | je Seite ein Dokument)',
+    commands: [
+      'i=0; while read filename ; do i=$((i+1)); convert "$filename" -quality 92 -compress jpeg "sheet-$(printf %04d "$i").pdf" ; done',
+      'ls sheet-*.pdf'
+    ]
+  },
+  {
+    extension: 'pdf',
+    description: 'PDF Einzelblaetter (verlustfrei | je Seite ein Dokument)',
+    commands: [
+      'i=0; while read filename ; do i=$((i+1)); convert "$filename" -compress zip "sheet-$(printf %04d "$i").pdf" ; done',
+      'ls sheet-*.pdf'
+    ]
+  }
+];
+
+/**
+ * Liefert die PDF-Eintraege eines ZIPs in Stapelreihenfolge, wenn das ZIP
+ * ausschliesslich PDFs enthaelt (Einzelblatt-Pipeline), sonst null.
+ * @param {string} zipPath
+ * @returns {{zip: any, names: string[]}|null}
+ */
+function singleSheetEntries(zipPath) {
+  const AdmZip = require(require.resolve('adm-zip', options));
+  const zip = new AdmZip(zipPath);
+  const names = zip.getEntries()
+    .filter(e => !e.isDirectory)
+    .map(e => e.entryName);
+  if (names.length === 0 || !names.every(n => path.extname(n).toLowerCase() === '.pdf')) {
+    return null;
+  }
+  names.sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
+  return { zip, names };
+}
+
+/**
+ * Kopiert jede Seite eines Einzelblatt-ZIPs als eigenes PDF
+ * (<scan>_p01.pdf, <scan>_p02.pdf, ...) atomar in den Zielordner.
+ * @param {string} zipPath
+ * @param {{zip: any, names: string[]}} sheets
+ * @param {string} workDir
+ * @param {string} destinationDir
+ * @returns {Promise.<string[]>} kopierte Zielpfade
+ */
+async function copySingleSheets(zipPath, sheets, workDir, destinationDir) {
+  const base = path.basename(zipPath, path.extname(zipPath));
+  const width = Math.max(2, String(sheets.names.length).length);
+  const staged = [];
+  // Erst alle Seiten auspacken; erst danach kopieren, damit ein kaputtes ZIP
+  // nicht zu einem halben Stapel im consume-Ordner fuehrt.
+  for (const [index, name] of sheets.names.entries()) {
+    const data = sheets.zip.getEntry(name).getData();
+    if (!data || data.length === 0) {
+      throw new Error(`Seite ${name} im ZIP ist leer`);
+    }
+    const target = path.join(workDir, `${base}_p${String(index + 1).padStart(width, '0')}.pdf`);
+    await fs.writeFile(target, data);
+    staged.push(target);
+  }
+  await fs.mkdir(destinationDir, { recursive: true });
+  const copied = [];
+  for (const file of staged) {
+    copied.push(await copyAtomic(file, destinationDir));
+  }
+  return copied;
 }
 
 /**
@@ -133,6 +217,12 @@ module.exports = {
     }
     if (process.env.SCANSERVJS_OUTPUT_DIR) {
       config.outputDirectory = process.env.SCANSERVJS_OUTPUT_DIR;
+    }
+
+    // Addon: Einzelblatt-Pipelines (ADF-Stapel -> je Seite ein Paperless-Dokument).
+    // Abschaltbar mit der Addon-Option single_sheet_pipelines: false.
+    if (process.env.SCANSERVJS_SINGLE_SHEET_PIPELINES !== 'false') {
+      config.pipelines.push(...SINGLE_SHEET_PIPELINES);
     }
 
     /* When all scans are complete, the filenames are all piped into stdin of the
@@ -243,9 +333,16 @@ module.exports = {
       let source = fileInfo.fullname;
 
       if (extension === '.zip') {
+        workDir = await fs.mkdtemp(path.join(os.tmpdir(), 'paperless-copy-'));
+        const sheets = singleSheetEntries(fileInfo.fullname);
+        if (sheets) {
+          // Einzelblatt-Pipeline: jede Seite wird ein eigenes Dokument.
+          const copied = await copySingleSheets(fileInfo.fullname, sheets, workDir, destinationDir);
+          logCopy('info', `Einzelblatt-Stapel ${fileInfo.name}: ${copied.length} Dokumente nach ${destinationDir} kopiert`);
+          return `Copied ${copied.length} single sheets to ${destinationDir}`;
+        }
         // Mehrseitiger Scan mit Bild-Pipeline: scanservjs packt die Seiten in
         // ein ZIP, das Paperless ignoriert. Zu einer Datei zusammenfuegen.
-        workDir = await fs.mkdtemp(path.join(os.tmpdir(), 'paperless-copy-'));
         source = await mergeZip(fileInfo.fullname, workDir);
       } else if (!PAPERLESS_EXTENSIONS.has(extension)) {
         logCopy('info', `${fileInfo.name} nicht kopiert: Dateityp ${extension || '<ohne>'} nimmt Paperless nicht an`);

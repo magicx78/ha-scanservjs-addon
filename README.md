@@ -115,6 +115,7 @@ brother_copy_ocr_to_target: false
 - `generic_scanner_ip`: optional generic AirScan fallback IP, used to generate eSCL/WSD entries when `airscan_devices` is empty
 - `device_cache` (default `true`): keep the scanservjs device list (`devices.json`) under `/data/scanservjs`, so no new `scanimage -L` search runs after an addon restart. It is discarded automatically when scanner-related settings change; the refresh button in the web UI still forces a new search
 - `output_dir` (default `/share/scanservjs/output`): persistent folder for finished scans (web UI file list and Brother button scans). Empty = container default, which is lost on every restart
+- `single_sheet_pipelines` (default `true`): adds the formats `PDF Einzelblaetter (JPG | je Seite ein Dokument)` and `PDF Einzelblaetter (verlustfrei | je Seite ein Dokument)` to the web UI. Each scanned page becomes its own Paperless document (see "Single-sheet stacks" below)
 - `brother_fast_discovery` (default `true`): in Brother mode, load only the `brother4` SANE backend, skip the AirScan eSCL/WSD fallback and pass a fixed device ID to scanservjs (no `scanimage -L`, no mDNS/WSD search). Applies only if `airscan_devices`, `saned_net_hosts` and `generic_scanner_ip` are empty and `devices` contains only Brother IDs
 - `brother_enable`: enables Brother setup logic
 - `brother_accept_eula`: required before proprietary Brother download or install
@@ -157,6 +158,17 @@ Brother frontpanel scans in this add-on currently use `skey-scanimage` and produ
 When `copy_scans_to` points to `/share/paperless...`, Brother button `TIFF` files are automatically converted to `JPG` before copying to improve Paperless ingest compatibility.
 
 Only file types Paperless accepts (PDF, TIF, JPG, PNG, GIF, WebP, TXT) are copied to `copy_scans_to`. Multi-page scans never arrive as ZIP: when a scanservjs pipeline returns several files (JPG/PNG/TIF pipelines in batch mode), the pages are merged into one multi-page PDF (fallback: one multi-page TIF) before copying. The ZIP itself stays only in the scanservjs output folder. Brother ADF batch scans are merged the same way; if merging fails, all pages are kept in `<name>_pages/` and nothing is copied.
+
+### Single-sheet stacks (one document per page)
+
+To scan a stack of unrelated single pages through the ADF in one go:
+
+1. Put the stack into the document feeder.
+2. In the web UI choose source `Automatic Document Feeder` and batch mode `Auto (Collate standard)` or plain `Auto`.
+3. As format choose `PDF Einzelblaetter (JPG | je Seite ein Dokument)` (or the lossless variant).
+4. Scan. Every page arrives as its own PDF in `copy_scans_to`: `scan_<time>_p01.pdf`, `scan_<time>_p02.pdf`, ... Paperless creates one document per file.
+
+The scanservjs file list keeps one ZIP with all pages; only the single PDFs are copied to Paperless. All other formats keep merging pages into one document. Blank back sides are not removed automatically, so use simplex scanning for one-sided pages.
 
 ### Presets (quick start)
 
