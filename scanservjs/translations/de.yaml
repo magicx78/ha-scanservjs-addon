@@ -71,12 +71,15 @@ configuration:
   brother_button_output_dir:
     name: Brother-Button-Ausgabeverzeichnis
     description: Optionales Verzeichnis fuer Brother-Button-Scans. Leer = scanservjs Datenordner (sichtbar unter Dateien-Tab).
+  brother_scan_source:
+    name: Scan-Quelle der Brother-Tasten (Flachbett/ADF)
+    description: "ADF = erst den Vorlageneinzug versuchen und alle Seiten zu einem PDF zusammenfassen; ist der Einzug leer, wird eine Seite vom Flachbett gescannt. FB = immer eine Seite vom Flachbett. Standard: ADF."
   brother_button_default_resolution:
     name: Brother-Standardauflosung (DPI)
     description: "Standard-DPI fuer Brother-Button-Scans, wenn im Brother-Profil keine Aufloesung gesetzt ist. Empfehlung fuer OCR: 300 (600 nur fuer sehr kleine Schrift)."
   brother_button_scan_format:
     name: Brother-Tasten Scanformat
-    description: Ausgabeformat fuer Brother Scan to File und Scan to Email, z.B. jpeg oder png. Fuer Paperless sind 300dpi und eher kompakte Formate sinnvoll.
+    description: "Ausgabeformat fuer Scan to File/Email: jpeg, png, tiff oder pdf. Gilt nur ohne skey-scanimage (sonst immer TIF, danach Umwandlung)."
   brother_image_output_format:
     name: Brother Image-Ausgabeformat
     description: Ausgabeformat fuer Brother Scan to Image (native, jpg, pdf, tiff).
@@ -107,3 +110,9 @@ configuration:
   brother_trigger_ocr_webhook_id:
     name: Brother-OCR-Webhook-ID
     description: Optionale Home-Assistant-Webhook-ID fuer die Brother-Taste Scan to OCR.
+  datenfresser_enabled:
+    name: Tastenscans zusaetzlich in die Datenfresser-Inbox kopieren
+    description: "Nur fuer scanservjs-ai sinnvoll. Standard: aus."
+  datenfresser_path:
+    name: Datenfresser-Inbox
+    description: "Zielordner fuer die zusaetzliche Kopie. Standard: /share/datenfresser/inbox"
