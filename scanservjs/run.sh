@@ -191,7 +191,9 @@ pad_ip() {
 
 brsane_supports_q() {
   command -v brsaneconfig4 >/dev/null 2>&1 || return 1
-  brsaneconfig4 --help 2>/dev/null | grep -q -- ' -q'
+  local help_out
+  help_out="$(brsaneconfig4 --help 2>/dev/null)" || return 1
+  grep -q -- ' -q' <<<"$help_out"
 }
 
 brother_cfg_file() {
@@ -412,10 +414,10 @@ brother_is_registered() {
   if brsane_supports_q; then
     local qout
     qout="$(brsaneconfig4 -q 2>/dev/null || true)"
-    if [[ -n "$ip" && "$ip" != "null" ]] && echo "$qout" | grep -Fq "$name" && echo "$qout" | grep -Fq "$ip"; then
+    if [[ -n "$ip" && "$ip" != "null" ]] && grep -Fq "$name" <<<"$qout" && grep -Fq "$ip" <<<"$qout"; then
       return 0
     fi
-    if [[ -n "$nodename" && "$nodename" != "null" ]] && echo "$qout" | grep -Fq "$name" && echo "$qout" | grep -Fq "$nodename"; then
+    if [[ -n "$nodename" && "$nodename" != "null" ]] && grep -Fq "$name" <<<"$qout" && grep -Fq "$nodename" <<<"$qout"; then
       return 0
     fi
   fi
@@ -1061,7 +1063,7 @@ apply_ui_theme() {
     warn "UI-Theme owl fehlt im Image - verwende standard"
     return 0
   fi
-  cp -r /opt/scanservjs-theme "${app_dir}/client/theme"
+  cp -R /opt/scanservjs-theme "${app_dir}/client/theme"
   # Marken-Vorlage (theme/owl-brand, unveraenderte Kopie) + Addon-Anpassungen (theme/addon).
   # owl-motion.js ohne defer im <head>: setzt .owl-js und merkt "Animationen aus" (owl-no-motion).
   local m='data-addon-owl-theme'
@@ -1093,7 +1095,8 @@ prepare_fax_printer() {
     err "fax_printer_port '${port}' ungueltig - Fax-Drucker nicht aktiv"
     return 1
   fi
-  if ss -Hltn "sport = :${port}" 2>/dev/null | grep -q .; then
+  local ss_out
+  if ss_out="$(ss -Hltn "sport = :${port}" 2>/dev/null)" && grep -q . <<<"$ss_out"; then
     err "Port ${port} ist schon belegt (anderer CUPS?) - Fax-Drucker nicht aktiv. Anderen fax_printer_port waehlen."
     return 1
   fi
