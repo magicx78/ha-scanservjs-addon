@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 340" role="img" aria-labelledby="title desc">
+  <title id="title">scanservjs Scan Server für Home Assistant</title>
+  <desc id="desc">Dunkles Banner mit neongrünem Scanner-Motiv.</desc>
+  <defs>
+    <pattern id="grid" width="48" height="48" patternUnits="userSpaceOnUse"><path d="M48 0H0V48" fill="none" stroke="#aaff00" stroke-opacity=".075"/></pattern>
+    <radialGradient id="glow"><stop stop-color="#aaff00" stop-opacity=".12"/><stop offset="1" stop-color="#aaff00" stop-opacity="0"/></radialGradient>
+  </defs>
+  <rect width="1200" height="340" rx="4" fill="#060412"/>
+  <rect width="1200" height="340" fill="url(#grid)"/>
+  <circle cx="980" cy="140" r="240" fill="url(#glow)"/>
+  <path d="M0 0H1200M0 339H1200" stroke="#aaff00" stroke-opacity=".35"/>
+  <text x="60" y="60" fill="#aaff00" font-family="Consolas,monospace" font-size="14" letter-spacing="4">OPEN SOURCE  /  HOME ASSISTANT  /  SCANNER</text>
+  <text x="57" y="145" fill="#ffffff" font-family="Arial,sans-serif" font-weight="bold" font-size="66" letter-spacing="3">SCANSERVJS</text>
+  <text x="57" y="218" fill="#aaff00" font-family="Arial,sans-serif" font-weight="bold" font-size="66" letter-spacing="3">SCAN SERVER</text>
+  <text x="60" y="271" fill="#c2d6b7" font-family="Consolas,monospace" font-size="17" letter-spacing="1">SCANNEN. FAXEN. PAPERLESS.</text>
+  <rect x="840" y="96" width="240" height="140" rx="6" fill="#0b1409" stroke="#aaff00" stroke-opacity=".55" stroke-width="2"/>
+  <path d="M862 130H1058" stroke="#aaff00" stroke-opacity=".45" stroke-width="2"/>
+  <rect x="872" y="150" width="176" height="64" rx="3" fill="none" stroke="#aaff00" stroke-opacity=".45" stroke-width="2"/>
+  <path d="M872 182H1048" stroke="#aaff00" stroke-width="3"/>
+  <circle cx="1050" cy="113" r="6" fill="#aaff00"/><circle cx="1030" cy="113" r="6" fill="#00ffaa"/><circle cx="1010" cy="113" r="6" fill="#ff0088"/>
+  <text x="60" y="313" fill="#71846b" font-family="Consolas,monospace" font-size="10" letter-spacing="3">BUILDING  /  LEARNING  /  TOGETHER</text>
+</svg>
