@@ -34,6 +34,8 @@ jq -n --arg id "$id" --arg job "$job" --arg user "$user" --arg title "$title" \
   --arg time "$(date -Iseconds)" '{id:$id, job:$job, user:$user, title:$title, time:$time}' > "$json_tmp" \
   || { cleanup; exit 1; }
 # Erst die Beschreibung, dann das PDF: das Fax-Modul nimmt nur PDFs mit fertiger .json.
-mv -f "$json_tmp" "${dir}/${id}.json" && mv -f "$pdf_tmp" "${dir}/${id}.pdf" || { cleanup; rm -f "${dir}/${id}.json"; exit 1; }
+if ! { mv -f "$json_tmp" "${dir}/${id}.json" && mv -f "$pdf_tmp" "${dir}/${id}.pdf"; }; then
+  cleanup; rm -f "${dir}/${id}.json"; exit 1
+fi
 echo "INFO: Auftrag ${job} an das Fax-Modul uebergeben (${id})" >&2
 exit 0
