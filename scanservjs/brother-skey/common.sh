@@ -165,30 +165,30 @@ append_scan_args() {
 
 append_skey_args() {
   local profile="$1"
-  local -n args_ref="$2"
+  local -n skey_args_ref="$2"
 
   load_button_profile_config "${profile}"
 
   if [[ -n "${resolution:-}" ]]; then
-    args_ref+=("--resolution" "${resolution}")
+    skey_args_ref+=("--resolution" "${resolution}")
   else
-    args_ref+=("--resolution" "${BROTHER_BUTTON_DEFAULT_RESOLUTION:-300}")
+    skey_args_ref+=("--resolution" "${BROTHER_BUTTON_DEFAULT_RESOLUTION:-300}")
   fi
 
   if [[ -n "${source:-}" ]]; then
-    args_ref+=("--source" "${source}")
+    skey_args_ref+=("--source" "${source}")
   else
-    args_ref+=("--source" "${BROTHER_SCAN_SOURCE:-FB}")
+    skey_args_ref+=("--source" "${BROTHER_SCAN_SOURCE:-FB}")
   fi
 
   if [[ -n "${size:-}" ]]; then
-    args_ref+=("--size" "${size}")
+    skey_args_ref+=("--size" "${size}")
   else
-    args_ref+=("--size" "A4")
+    skey_args_ref+=("--size" "A4")
   fi
 
   if [[ "${duplex:-OFF}" == "ON" ]]; then
-    args_ref+=("--duplex")
+    skey_args_ref+=("--duplex")
   fi
 }
 
