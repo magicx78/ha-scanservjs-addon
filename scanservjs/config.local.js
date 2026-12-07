@@ -255,15 +255,37 @@ function registerRoutes(config) {
  * @param {FileInfo} fileInfo
  * @param {string} copied
  */
-async function recordScan(fileInfo, copied) {
+async function recordScan(fileInfo, copied, extra) {
   const api = loadAddonApi();
   if (!api) {
     return;
   }
   try {
-    await api.recordScan(fileInfo, copied);
+    await api.recordScan(fileInfo, copied, extra);
   } catch (error) {
     console.error(`[addon] Scan-Verlauf: ${error.message}`);
+  }
+}
+
+let scanPrinterStarted = false;
+
+function startScanPrinter(config) {
+  if (scanPrinterStarted) {
+    return;
+  }
+  scanPrinterStarted = true;
+  try {
+    const scanPrinter = require(process.env.SCAN_PRINTER_MODULE || '/opt/scanservjs-scanprinter/scan-printer.js');
+    scanPrinter.start({
+      pipelines: () => config.pipelines,
+      extraPipelines: SINGLE_SHEET_PIPELINES,
+      filename: () => config.filename(),
+      outputDir: () => config.outputDirectory,
+      copy: fileInfo => copyToTarget(fileInfo),
+      record: (fileInfo, copied, extra) => recordScan(fileInfo, copied, extra)
+    });
+  } catch (error) {
+    console.error(`[ha-scan] Scan-Drucker nicht gestartet: ${error.message}`);
   }
 }
 
@@ -355,6 +377,12 @@ module.exports = {
     // Addon: Schnellscan, Voreinstellungen, Verlauf, HA-Anbindung und (bei
     // fax_enable/fax_receive_enable) Fax. Routen werden vor app.listen() angehaengt.
     registerRoutes(config);
+
+    // Addon: Netzwerkdrucker HA-Scan (Option scan_printer_enable). Druckauftraege
+    // laufen durch dieselben Pipelines und dieselbe Kopie/Verlauf wie ein Scan.
+    if (process.env.SCAN_PRINTER_ENABLE === 'true') {
+      startScanPrinter(config);
+    }
 
     /* When all scans are complete, the filenames are all piped into stdin of the
     first pipeline command. It would be nicer to pipe the binary output of scanimage
