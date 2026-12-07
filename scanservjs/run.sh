@@ -1025,23 +1025,27 @@ setup_fax() {
   log_cmd_output_timeout "lpstat -p ${FAX_QUEUE} -v ${FAX_QUEUE}" 5 lpstat -p "${FAX_QUEUE}" -v "${FAX_QUEUE}"
 }
 
-inject_fax_link() {
-  # Knopf "Fax" in der scanservjs-Oberflaeche (nur im Container, bei jedem Start neu).
-  # Das Aussehen ohne Owl-Theme steht in html:not(.owl-js) (wie bis 1.7.0); mit Owl-Theme
-  # greifen die Klassen der Marken-Vorlage. Die toastr-Meldungen unten rechts rutschen
-  # ueber den Knopf, damit er immer sichtbar und klickbar bleibt.
-  local app_dir="$1" index
+install_addon_pages() {
+  # Zusatzseiten Schnellscan und Verlauf (immer), Fax-Seite (nur mit Fax) und die
+  # Knoepfe unten rechts in der scanservjs-Oberflaeche (web/nav.js). Nur im
+  # Container, bei jedem Start neu; scanservjs-Logik und Bundle bleiben unveraendert.
+  local app_dir="$1" fax_on="$2" index
   index="${app_dir}/client/index.html"
   [[ -f "$index" ]] || return 0
-  remove_fax_link "${app_dir}"
-  local style='<style id="addon-fax-style">#addon-fax-link{position:fixed;right:16px;bottom:16px;z-index:9999}html:not(.owl-js) #addon-fax-link{padding:8px 14px;border-radius:20px;background:#1976d2;color:#fff;font:14px system-ui,sans-serif;text-decoration:none;box-shadow:0 2px 6px rgba(0,0,0,.3)}.toast-container.toast-bottom-right{bottom:68px}</style>'
-  sed -i "s|</body>|${style}<a id=\"addon-fax-link\" class=\"btn-primary btn-sm owl-glow\" href=\"./fax/\">Fax</a></body>|" "$index"
-}
-
-remove_fax_link() {
-  local index="$1/client/index.html"
-  [[ -f "$index" ]] || return 0
-  sed -i -e 's|<style id="addon-fax-style">[^<]*</style>||' -e 's|<a id="addon-fax-link"[^>]*>Fax</a>||' "$index"
+  # Reste aelterer Versionen (Fax-Knopf bis 1.8.0) und des letzten Starts entfernen
+  sed -i -e 's|<style id="addon-fax-style">[^<]*</style>||' -e 's|<a id="addon-fax-link"[^>]*>Fax</a>||' -e '/data-addon-nav/d' "$index"
+  rm -rf "${app_dir}/client/addon-web" "${app_dir}/client/schnellscan" "${app_dir}/client/verlauf"
+  mkdir -p "${app_dir}/client/addon-web" "${app_dir}/client/schnellscan" "${app_dir}/client/verlauf"
+  cp -f /opt/scanservjs-web/page.css /opt/scanservjs-web/labels.js /opt/scanservjs-web/nav.js "${app_dir}/client/addon-web/"
+  cp -f /opt/scanservjs-web/schnellscan.html "${app_dir}/client/schnellscan/index.html"
+  cp -f /opt/scanservjs-web/verlauf.html "${app_dir}/client/verlauf/index.html"
+  sed -i "s|</body>|\n<script data-addon-nav src=\"./addon-web/nav.js\" data-fax=\"${fax_on}\"></script>\n</body>|" "$index"
+  if [[ "$fax_on" == "true" ]]; then
+    mkdir -p "${app_dir}/client/fax"
+    cp -f /opt/scanservjs-fax/index.html "${app_dir}/client/fax/index.html"
+  else
+    rm -rf "${app_dir}/client/fax"
+  fi
 }
 
 # --- Oberflaechen-Theme (Option ui_theme) ------------------------------------
@@ -1050,8 +1054,9 @@ remove_fax_link() {
 # JS. standard: alle Zusaetze entfernen, die Oberflaeche ist wie ausgeliefert.
 apply_ui_theme() {
   local app_dir="$1" theme="$2" f
-  local index="${app_dir}/client/index.html" fax="${app_dir}/client/fax/index.html"
-  for f in "$index" "$fax"; do
+  local index="${app_dir}/client/index.html" page
+  local subpages=("${app_dir}/client/fax/index.html" "${app_dir}/client/schnellscan/index.html" "${app_dir}/client/verlauf/index.html")
+  for f in "$index" "${subpages[@]}"; do
     [[ -f "$f" ]] && sed -i '/data-addon-owl-theme/d' "$f"
   done
   rm -rf "${app_dir}/client/theme"
@@ -1072,10 +1077,11 @@ apply_ui_theme() {
     sed -i "s|</head>|\\n<link $m rel=\"preload\" href=\"$b/fonts/barlow-latin-400.woff2\" as=\"font\" type=\"font/woff2\" crossorigin>\n<link $m rel=\"stylesheet\" href=\"$b/fonts/fonts.css\">\n<link $m rel=\"stylesheet\" href=\"$b/tokens/owl-tokens.css\">\n<link $m rel=\"stylesheet\" href=\"$b/css/owl-components.css\">\n<link $m rel=\"stylesheet\" href=\"$b/css/owl-motion.css\">\n<link $m rel=\"stylesheet\" href=\"./theme/addon/owl-app.css\">\n<script $m src=\"$b/js/owl-motion.js\"></script>\n</head>|" "$index"
     sed -i "s|</body>|\\n<div $m class=\"owl-grid-bg\" aria-hidden=\"true\"></div><div $m class=\"owl-blobs owl-blobs--page\" aria-hidden=\"true\"><i class=\"owl-blob b1\"></i><i class=\"owl-blob b2\"></i><i class=\"owl-blob b3\"></i></div>\n</body>|" "$index"
   fi
-  if [[ -f "$fax" ]]; then
-    local b='../theme/owl-brand'
-    sed -i "s|</head>|\\n<link $m rel=\"preload\" href=\"$b/fonts/jetbrains-mono-latin-variable.woff2\" as=\"font\" type=\"font/woff2\" crossorigin>\n<link $m rel=\"stylesheet\" href=\"$b/fonts/fonts.css\">\n<link $m rel=\"stylesheet\" href=\"$b/tokens/owl-tokens.css\">\n<link $m rel=\"stylesheet\" href=\"$b/css/owl-base.css\">\n<link $m rel=\"stylesheet\" href=\"$b/css/owl-components.css\">\n<link $m rel=\"stylesheet\" href=\"$b/css/owl-motion.css\">\n<link $m rel=\"stylesheet\" href=\"../theme/addon/owl-fax.css\">\n<script $m src=\"$b/js/owl-motion.js\"></script>\n</head>|" "$fax"
-  fi
+  local b='../theme/owl-brand'
+  for page in "${subpages[@]}"; do
+    [[ -f "$page" ]] || continue
+    sed -i "s|</head>|\\n<link $m rel=\"preload\" href=\"$b/fonts/jetbrains-mono-latin-variable.woff2\" as=\"font\" type=\"font/woff2\" crossorigin>\n<link $m rel=\"stylesheet\" href=\"$b/fonts/fonts.css\">\n<link $m rel=\"stylesheet\" href=\"$b/tokens/owl-tokens.css\">\n<link $m rel=\"stylesheet\" href=\"$b/css/owl-base.css\">\n<link $m rel=\"stylesheet\" href=\"$b/css/owl-components.css\">\n<link $m rel=\"stylesheet\" href=\"$b/css/owl-motion.css\">\n<link $m rel=\"stylesheet\" href=\"../theme/addon/owl-fax.css\">\n<script $m src=\"$b/js/owl-motion.js\"></script>\n</head>|" "$page"
+  done
   log "UI-Theme: owl"
 }
 
@@ -1240,6 +1246,19 @@ main() {
   # Addon-Slug fuer den Link in HA-Benachrichtigungen (Hostname 1234abcd-scanservjs).
   FAX_ADDON_SLUG="$(hostname 2>/dev/null | sed 's/-/_/')"
   export FAX_ENABLE FAX_RX_ENABLE FAX_PRINTER_ENABLE FAX_PRINT_WAIT_HOURS FAX_ADDON_SLUG FAX_DATA_DIR FAX_QUEUE
+  # Home-Assistant-Anbindung (Ereignisse/Sensoren) und Verlauf (Optionen ha_integration,
+  # fax_receive_notify, history_keep). FAX_RX_KEEP: aufbewahrte empfangene Faxe.
+  HA_INTEGRATION="$(opt 'if .ha_integration == null then true else .ha_integration end')"
+  FAX_RX_NOTIFY="$(opt 'if .fax_receive_notify == null then true else .fax_receive_notify end')"
+  FAX_HISTORY_KEEP="$(opt '.history_keep // 50')"
+  if [[ ! "${FAX_HISTORY_KEEP}" =~ ^[0-9]+$ ]] || (( FAX_HISTORY_KEEP > 1000 )); then
+    warn "history_keep '${FAX_HISTORY_KEEP}' ungueltig - verwende 50"
+    FAX_HISTORY_KEEP=50
+  fi
+  # Empfangene Faxe: mindestens das letzte behalten (pcfax-rx.py loescht bei 0 alles).
+  FAX_RX_KEEP=$(( FAX_HISTORY_KEEP > 0 ? FAX_HISTORY_KEEP : 1 ))
+  export HA_INTEGRATION FAX_RX_NOTIFY FAX_HISTORY_KEEP FAX_RX_KEEP
+  log "HA-Anbindung: ${HA_INTEGRATION}, Benachrichtigung bei Fax-Empfang: ${FAX_RX_NOTIFY}, Verlauf behaelt ${FAX_HISTORY_KEEP} Faxe"
 
   # Schnelle Brother-Erkennung: nur wenn ausschliesslich der Brother genutzt
   # wird (kein AirScan/saned/generische IP, keine fremden Eintraege in devices).
@@ -1420,14 +1439,11 @@ main() {
     log "Fax empfangen aktiviert"
     start_fax_receiver "$(opt '.brother_scanner_ip // ""')" || true
   fi
+  local fax_on="false"
   if [[ "${FAX_ENABLE}" == "true" || "${FAX_RX_ENABLE}" == "true" ]]; then
-    inject_fax_link "${app_dir}"
-    mkdir -p "${app_dir}/client/fax"
-    cp -f /opt/scanservjs-fax/index.html "${app_dir}/client/fax/index.html"
-  else
-    rm -rf "${app_dir}/client/fax"
-    remove_fax_link "${app_dir}"
+    fax_on="true"
   fi
+  install_addon_pages "${app_dir}" "${fax_on}"
   apply_ui_theme "${app_dir}" "$(opt '.ui_theme // "owl"')"
   cd "${app_dir}"
   log "Starte scanservjs"

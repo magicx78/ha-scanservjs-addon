@@ -1,4 +1,4 @@
-/* Fax-Seite im IoT-OWL-Design (Option ui_theme: owl).
+/* Fax-, Schnellscan- und Verlaufsseite im IoT-OWL-Design (Option ui_theme: owl).
    Farben, Schriften, Buttons, Karten, Felder, Tabellen, Status-Punkte, Blobs und
    Bewegung kommen aus der Marken-Vorlage (../owl-brand, siehe VERSION).
    Hier stehen nur die Anpassungen an das eingebaute Stylesheet der Fax-Seite. */
@@ -45,6 +45,16 @@ select.owl-input option { background: var(--bg); }
 .msg { font-family: var(--font-mono); font-size: var(--fs-mono); }
 .owl-table-wrap { margin-top: 8px; }
 pre { background: transparent; border: 0; padding: 0; font-size: 12px; }
+
+/* Schnellscan und Verlauf */
+header .btn-ghost + .btn-ghost { margin-left: 0; }
+.presets .btn-ghost[aria-pressed="true"], .tabs .btn-ghost[aria-selected="true"] { outline: none; background: var(--acid); border-color: var(--acid); color: var(--on-acid, #000); }
+.check-list .owl-check, label.inline { font-weight: 400; }
+.batch { border-color: var(--acid); border-radius: var(--radius-card); }
+.result img, .batch img, .thumb { border-color: var(--border); }
+.tag.ok { color: var(--acid); } .tag.err { color: var(--pink); }
+#scan { margin-top: 20px; }
+code { font-family: var(--font-mono); }
 
 @media (max-width: 600px) {
   header.owl-nav { padding: 10px 16px; }

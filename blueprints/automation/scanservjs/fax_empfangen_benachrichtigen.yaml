@@ -1,0 +1,54 @@
+blueprint:
+  name: scanservjs – Fax empfangen
+  description: >-
+    Schickt eine Benachrichtigung aufs Handy, sobald die scanservjs-App ein Fax
+    empfangen hat (Ereignis scanservjs_fax_received, Option ha_integration).
+    Optional laufen danach eigene Aktionen.
+  domain: automation
+  author: magicx78
+  source_url: https://github.com/magicx78/ha-scanservjs-addon/blob/main/blueprints/automation/scanservjs/fax_empfangen_benachrichtigen.yaml
+  homeassistant:
+    min_version: "2024.10.0"
+  input:
+    notify_device:
+      name: Handy
+      description: Gerät der Home-Assistant-Companion-App, das benachrichtigt wird.
+      selector:
+        device:
+          integration: mobile_app
+    title:
+      name: Titel
+      default: Fax empfangen
+      selector:
+        text:
+    extra_actions:
+      name: Weitere Aktionen
+      description: >-
+        Optional, z. B. Licht blinken lassen. Die Daten des Faxes stehen als
+        trigger.event.data (sender, number, pages, file, time) bereit.
+      default: []
+      selector:
+        action:
+
+mode: queued
+max: 10
+
+triggers:
+  - trigger: event
+    event_type: scanservjs_fax_received
+
+variables:
+  fax: "{{ trigger.event.data }}"
+
+actions:
+  - alias: Handy benachrichtigen
+    domain: mobile_app
+    type: notify
+    device_id: !input notify_device
+    title: !input title
+    message: >-
+      Von {{ fax.sender or fax.number or 'unbekannt' }},
+      {{ fax.pages }} Seite{{ '' if fax.pages == 1 else 'n' }}
+      ({{ fax.file }})
+  - alias: Eigene Aktionen
+    sequence: !input extra_actions

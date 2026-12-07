@@ -1,6 +1,6 @@
 # scanservjs Scan Server – Dokumentation
 
-Stand: Add-on-Version 1.8.0. Alle Optionen stehen in `config.yaml`; hier sind sie nach Thema geordnet. Optionales ist standardmäßig aus.
+Stand: App-Version 1.9.0 (Home Assistant nennt Add-ons seit 2026.2 „Apps“). Alle Optionen stehen in `config.yaml`; hier sind sie nach Thema geordnet. Optionales ist standardmäßig aus; an sind nur Design, Verlauf und die Meldungen an Home Assistant.
 
 ## Erster Start
 
@@ -118,9 +118,70 @@ IPP Everywhere/AirPrint, Bekanntgabe per mDNS/DNS-SD auf `fax_printer_port` (Sta
 - Ohne, mit mehreren oder mit ungültiger Nummer wartet der Auftrag unter **Wartende Faxe** (Vorschau, Nummer, Bestätigen, Senden oder Verwerfen) und Home Assistant zeigt eine Benachrichtigung. Nach `fax_printer_wait_hours` (Standard 24) wird er gelöscht.
 - Zugriff nur aus lokalen Netzen; `BRFAX`, Verwaltung und Abbrechen nur im Add-on.
 
+## Schnellscan vom Handy oder PC (ab 1.9.0)
+
+Knopf **Schnellscan** unten rechts in der Oberfläche oder `<Ingress>/schnellscan/` (im LAN auch `http://<HA-IP>:8080/schnellscan/`). Die Seite ist fürs Handy gebaut und bietet dieselben Felder wie die scanservjs-Oberfläche: Gerät, Quelle, ADF-Modus, Auflösung, Modus, Mehrseitiges Scannen, Filter und Format.
+
+- **Voreinstellungen:** Einstellungen wählen, „Als neue Voreinstellung …“, Namen vergeben. Sie liegen in `/data/scan-presets.json` und gelten für alle Geräte (Handy und PC). ★ markiert die Voreinstellung, die beim Öffnen gewählt ist; `…/schnellscan/?preset=<id>` öffnet direkt eine bestimmte (gut als Lesezeichen auf dem Handy-Startbildschirm).
+- **Mehrseitig:** „Automatisch“ scannt den Einzug in einem Rutsch; „Sortiert“ fragt nach dem Umdrehen des Stapels; „Manuell“ fragt nach jeder Seite (Nächste Seite, Seite wiederholen, Fertig).
+- Das Ergebnis lässt sich direkt herunterladen oder (mit Fax) als Fax senden. Die Kopie nach `copy_scans_to` läuft wie bei jedem anderen Scan.
+- Es läuft immer nur ein Schnellscan gleichzeitig.
+
+**Ohne Browser (Home Assistant):** Voreinstellungen mit „Mehrseitiges Scannen“ *Aus* oder *Automatisch* starten auch per HTTP. Die Seite zeigt unter „Ohne Browser scannen“ den passenden Aufruf:
+
+```yaml
+# configuration.yaml (rest_command ist eine reine YAML-Integration)
+rest_command:
+  scan_brief:
+    url: "http://<HA-IP>:8080/addon-api/presets/<id>/scan"
+    method: post
+    timeout: 900
+```
+
+Port 8080 ist (wie die scanservjs-API selbst) ohne Anmeldung im LAN erreichbar; nicht ins Internet freigeben.
+
+## Scanvorschau an/aus (ab 1.9.0)
+
+Der Knopf **Vorschau an/aus** unten rechts blendet die Vorschau-Spalte der Scan-Seite aus, z. B. auf dem Handy. Die Wahl merkt sich jeder Browser selbst. Derselbe Schalter („Scanvorschau anzeigen“) steuert im Schnellscan das Vorschaubild nach dem Scan und im Verlauf die Miniaturen.
+
+## Verlauf (ab 1.9.0)
+
+Knopf **Verlauf** oder `<Ingress>/verlauf/`, drei Reiter:
+
+| Reiter | Inhalt |
+| :--- | :--- |
+| Scans | Jeder Scan aus Oberfläche, Schnellscan und API (`/data/scan-history.jsonl`, die letzten 500): Zeit, Datei (Link, solange sie im Ausgabeordner liegt), Größe, Voreinstellung, ob nach Paperless kopiert. Scans der Brother-Gerätetasten laufen an scanservjs vorbei und fehlen hier. |
+| Faxe gesendet | Sendungen und Sendefehler aus dem Fax-Protokoll; die letzten `history_keep` PDFs liegen in `/data/fax/sent`. Nur mit `fax_enable`. |
+| Faxe empfangen | Empfangene Faxe und Empfangsfehler; die letzten `history_keep` PDFs liegen in `/data/fax/received`. Nur mit `fax_receive_enable`. |
+
+`history_keep` (Standard 50, 0 bis 1000) begrenzt nur die Kopien für den Verlauf (bei 0 bleibt vom Empfang trotzdem das letzte Fax liegen); die Ablage in `copy_scans_to` bleibt davon unberührt.
+
+## Home Assistant (ab 1.9.0, `ha_integration`, Standard an)
+
+Die App meldet über die Supervisor-API (kein Token nötig):
+
+| Ereignis | Daten |
+| :--- | :--- |
+| `scanservjs_scan_completed` | `file`, `size`, `preset`, `copied`, `time` |
+| `scanservjs_fax_received` | `sender`, `number`, `pages`, `file`, `copied`, `time` |
+| `scanservjs_fax_sent` | `number`, `pages`, `source`, `time` |
+| `scanservjs_fax_failed` | `number`, `pages`, `source`, `message`, `time` (beim Empfang `direction: receive`) |
+
+| Sensor | Zustand | Attribute |
+| :--- | :--- | :--- |
+| `sensor.scanservjs_letzter_scan` | Zeitpunkt (timestamp) | `datei`, `groesse_kb`, `voreinstellung`, `scans_heute` |
+| `sensor.scanservjs_fax_empfangen` | Zeitpunkt des letzten Faxes | `absender`, `nummer`, `seiten`, `datei` |
+| `sensor.scanservjs_fax_gesendet` | Zeitpunkt der letzten Sendung | `ergebnis` (gesendet/fehler), `nummer`, `seiten`, `quelle`, `meldung` |
+
+Die Sensoren werden von der App gesetzt (nicht über eine Integration); nach einem HA-Neustart sind sie spätestens nach 10 Minuten wieder da. Für Automationen deshalb die **Ereignisse** als Auslöser nehmen.
+
+`fax_receive_notify` (Standard an) zeigt zusätzlich eine Benachrichtigung in HA je empfangenem Fax.
+
+**Aufs Handy:** Blueprint [`blueprints/automation/scanservjs/fax_empfangen_benachrichtigen.yaml`](../blueprints/automation/scanservjs/fax_empfangen_benachrichtigen.yaml) importieren (Einstellungen → Automationen & Szenen → Blueprints → Blueprint importieren, URL der Datei auf GitHub), Handy wählen, fertig. Ohne Blueprint im Automationseditor: Auslöser *Manuelles Ereignis* `scanservjs_fax_received`, Aktion *Benachrichtigung über die Companion-App*.
+
 ## Design „IoT OWL“ (`ui_theme`, Standard `owl`)
 
-`owl` oder `standard`. Grundlage ist `owl-brand` 1.0.0 (Commit `4680adf`), unverändert in `ui/owl-brand/` (Prüfung mit `sha256sum -c SHA256SUMS`); eigene Anpassungen nur in `ui/addon/`. Das Add-on ergänzt beim Start `<link>`/`<script>`-Tags in der scanservjs- und der Fax-Seite; scanservjs-Logik und Bundle bleiben unverändert. Schriften lokal, Lizenzen: Barlow und JetBrains Mono SIL OFL 1.1, Syncopate Apache 2.0. Animationen stoppen bei *Bewegung reduzieren* und mit dem Schalter **Animationen aus** auf der Fax-Seite.
+`owl` oder `standard`. Grundlage ist `owl-brand` 1.0.0 (Commit `4680adf`), unverändert in `ui/owl-brand/` (Prüfung mit `sha256sum -c SHA256SUMS`); eigene Anpassungen nur in `ui/addon/`. Das Add-on ergänzt beim Start `<link>`/`<script>`-Tags in der scanservjs- und der Fax-Seite; scanservjs-Logik und Bundle bleiben unverändert. Schriften lokal, Lizenzen: Barlow und JetBrains Mono SIL OFL 1.1, Syncopate Apache 2.0. Gilt auch für Schnellscan und Verlauf. Animationen stoppen bei *Bewegung reduzieren* und mit dem Schalter **Animationen aus** auf den Zusatzseiten.
 
 ## Fehlersuche
 

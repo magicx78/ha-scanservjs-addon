@@ -188,29 +188,130 @@ async function copySingleSheets(zipPath, sheets, workDir, destinationDir) {
   return copied;
 }
 
-let faxRoutesHooked = false;
+let routesHooked = false;
+let addonApi = null;
 
-function registerFaxRoutes(config) {
-  if (faxRoutesHooked) {
+function loadAddonApi() {
+  if (addonApi === null) {
+    try {
+      addonApi = require(process.env.ADDON_API_MODULE || '/opt/scanservjs-web/addon-api.js');
+    } catch (error) {
+      console.error(`[addon] Zusatz-API nicht geladen: ${error.message}`);
+      addonApi = false;
+    }
+  }
+  return addonApi;
+}
+
+/**
+ * Haengt die Zusatz-Routen (Schnellscan, Voreinstellungen, Verlauf, HA) und bei
+ * eingeschaltetem Fax die Fax-Routen direkt vor app.listen() in die Express-App.
+ * server.js laedt diese Datei vor dem Aufbau der App.
+ */
+function registerRoutes(config) {
+  if (routesHooked) {
     return;
   }
   try {
     const express = require(require.resolve('express', options));
-    const fax = require(process.env.FAX_API_MODULE || '/opt/scanservjs-fax/fax-api.js');
+    const faxOn = process.env.FAX_ENABLE === 'true' || process.env.FAX_RX_ENABLE === 'true';
     const originalListen = express.application.listen;
     express.application.listen = function (...args) {
-      try {
-        fax.register(this, express, () => config.outputDirectory);
-        console.log('[fax] Fax-Seite aktiv: <ingress>/fax/');
-      } catch (error) {
-        console.error(`[fax] Fax-Routen nicht registriert: ${error.message}`);
+      const api = loadAddonApi();
+      if (api) {
+        try {
+          api.register(this, express, {
+            outputDir: () => config.outputDirectory,
+            port: () => config.port,
+            faxEnabled: process.env.FAX_ENABLE === 'true',
+            faxRxEnabled: process.env.FAX_RX_ENABLE === 'true'
+          });
+          console.log('[addon] Schnellscan <ingress>/schnellscan/, Verlauf <ingress>/verlauf/');
+        } catch (error) {
+          console.error(`[addon] Zusatz-Routen nicht registriert: ${error.message}`);
+        }
+      }
+      if (faxOn) {
+        try {
+          const fax = require(process.env.FAX_API_MODULE || '/opt/scanservjs-fax/fax-api.js');
+          fax.register(this, express, () => config.outputDirectory);
+          console.log('[fax] Fax-Seite aktiv: <ingress>/fax/');
+        } catch (error) {
+          console.error(`[fax] Fax-Routen nicht registriert: ${error.message}`);
+        }
       }
       express.application.listen = originalListen;
       return originalListen.apply(this, args);
     };
-    faxRoutesHooked = true;
+    routesHooked = true;
   } catch (error) {
-    console.error(`[fax] Fax-Modul nicht geladen: ${error.message}`);
+    console.error(`[addon] Routen nicht eingehaengt: ${error.message}`);
+  }
+}
+
+/**
+ * Traegt den Scan in den Verlauf ein und meldet ihn an Home Assistant.
+ * Fehler hier duerfen den Scan nie scheitern lassen.
+ * @param {FileInfo} fileInfo
+ * @param {string} copied
+ */
+async function recordScan(fileInfo, copied) {
+  const api = loadAddonApi();
+  if (!api) {
+    return;
+  }
+  try {
+    await api.recordScan(fileInfo, copied);
+  } catch (error) {
+    console.error(`[addon] Scan-Verlauf: ${error.message}`);
+  }
+}
+
+/**
+ * Kopie eines fertigen Scans nach copy_scans_to (Paperless).
+ * @param {FileInfo} fileInfo
+ * @returns {Promise.<any>}
+ */
+async function copyToTarget(fileInfo) {
+  const destinationDir = process.env.COPY_SCANS_TO;
+  if (!destinationDir) {
+    return undefined;
+  }
+  const extension = path.extname(fileInfo.fullname).toLowerCase();
+  let workDir = null;
+  try {
+    let source = fileInfo.fullname;
+
+    if (extension === '.zip') {
+      workDir = await fs.mkdtemp(path.join(os.tmpdir(), 'paperless-copy-'));
+      const sheets = singleSheetEntries(fileInfo.fullname);
+      if (sheets) {
+        // Einzelblatt-Pipeline: jede Seite wird ein eigenes Dokument.
+        const copied = await copySingleSheets(fileInfo.fullname, sheets, workDir, destinationDir);
+        logCopy('info', `Einzelblatt-Stapel ${fileInfo.name}: ${copied.length} Dokumente nach ${destinationDir} kopiert`);
+        return `Copied ${copied.length} single sheets to ${destinationDir}`;
+      }
+      // Mehrseitiger Scan mit Bild-Pipeline: scanservjs packt die Seiten in
+      // ein ZIP, das Paperless ignoriert. Zu einer Datei zusammenfuegen.
+      source = await mergeZip(fileInfo.fullname, workDir);
+    } else if (!PAPERLESS_EXTENSIONS.has(extension)) {
+      logCopy('info', `${fileInfo.name} nicht kopiert: Dateityp ${extension || '<ohne>'} nimmt Paperless nicht an`);
+      return `Not copied: unsupported type ${extension}`;
+    }
+
+    await fs.mkdir(destinationDir, { recursive: true });
+    const destinationPath = await copyAtomic(source, destinationDir);
+    logCopy('info', `kopiert nach ${destinationPath}`);
+    return `Copied to ${destinationPath}`;
+  } catch (error) {
+    // Nie das ZIP als Ersatz kopieren: lieber nichts als eine Datei, die
+    // Paperless liegen laesst. Der Scan bleibt im scanservjs-Ausgabeordner.
+    logCopy('error', `Kopie von ${fileInfo.name} nach ${destinationDir} fehlgeschlagen: ${error.message}`);
+    return error;
+  } finally {
+    if (workDir) {
+      await fs.rm(workDir, { recursive: true, force: true }).catch(() => {});
+    }
   }
 }
 
@@ -251,12 +352,9 @@ module.exports = {
       config.pipelines.push(...SINGLE_SHEET_PIPELINES);
     }
 
-    // Addon: Fax senden/empfangen (Optionen fax_enable, fax_receive_enable). server.js laedt diese Datei vor dem
-    // Aufbau der Express-App; die Fax-Routen werden deshalb direkt vor
-    // app.listen() angehaengt.
-    if (process.env.FAX_ENABLE === 'true' || process.env.FAX_RX_ENABLE === 'true') {
-      registerFaxRoutes(config);
-    }
+    // Addon: Schnellscan, Voreinstellungen, Verlauf, HA-Anbindung und (bei
+    // fax_enable/fax_receive_enable) Fax. Routen werden vor app.listen() angehaengt.
+    registerRoutes(config);
 
     /* When all scans are complete, the filenames are all piped into stdin of the
     first pipeline command. It would be nicer to pipe the binary output of scanimage
@@ -355,47 +453,10 @@ module.exports = {
    * @returns {Promise.<any>}
    */
   async afterScan(fileInfo) {
-    const destinationDir = process.env.COPY_SCANS_TO;
-    if (!destinationDir) {
-      return;
-    }
-
-    const extension = path.extname(fileInfo.fullname).toLowerCase();
-    let workDir = null;
-    try {
-      let source = fileInfo.fullname;
-
-      if (extension === '.zip') {
-        workDir = await fs.mkdtemp(path.join(os.tmpdir(), 'paperless-copy-'));
-        const sheets = singleSheetEntries(fileInfo.fullname);
-        if (sheets) {
-          // Einzelblatt-Pipeline: jede Seite wird ein eigenes Dokument.
-          const copied = await copySingleSheets(fileInfo.fullname, sheets, workDir, destinationDir);
-          logCopy('info', `Einzelblatt-Stapel ${fileInfo.name}: ${copied.length} Dokumente nach ${destinationDir} kopiert`);
-          return `Copied ${copied.length} single sheets to ${destinationDir}`;
-        }
-        // Mehrseitiger Scan mit Bild-Pipeline: scanservjs packt die Seiten in
-        // ein ZIP, das Paperless ignoriert. Zu einer Datei zusammenfuegen.
-        source = await mergeZip(fileInfo.fullname, workDir);
-      } else if (!PAPERLESS_EXTENSIONS.has(extension)) {
-        logCopy('info', `${fileInfo.name} nicht kopiert: Dateityp ${extension || '<ohne>'} nimmt Paperless nicht an`);
-        return `Not copied: unsupported type ${extension}`;
-      }
-
-      await fs.mkdir(destinationDir, { recursive: true });
-      const destinationPath = await copyAtomic(source, destinationDir);
-      logCopy('info', `kopiert nach ${destinationPath}`);
-      return `Copied to ${destinationPath}`;
-    } catch (error) {
-      // Nie das ZIP als Ersatz kopieren: lieber nichts als eine Datei, die
-      // Paperless liegen laesst. Der Scan bleibt im scanservjs-Ausgabeordner.
-      logCopy('error', `Kopie von ${fileInfo.name} nach ${destinationDir} fehlgeschlagen: ${error.message}`);
-      return error;
-    } finally {
-      if (workDir) {
-        await fs.rm(workDir, { recursive: true, force: true }).catch(() => {});
-      }
-    }
+    const result = await copyToTarget(fileInfo);
+    const copied = typeof result === 'string' && result.startsWith('Copied') ? result.replace(/^Copied (to )?/, '') : '';
+    await recordScan(fileInfo, copied);
+    return result;
   },
 
   /**
