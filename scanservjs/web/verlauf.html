@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Verlauf</title>
+<link rel="stylesheet" href="../addon-web/page.css">
+</head>
+<body class="owl-grid-bg">
+<div class="owl-blobs owl-blobs--page" aria-hidden="true"><i class="owl-blob b1"></i><i class="owl-blob b2"></i><i class="owl-blob b3"></i></div>
+<header class="owl-nav">
+  <a href="../" class="btn-ghost btn-sm">&larr; Scannen</a><h1 class="owl-logo"><span class="owl-only status-dot owl-blink"></span>Verlauf</h1>
+  <a href="../schnellscan/" class="btn-ghost btn-sm">Schnellscan</a>
+  <a href="../fax/" class="btn-ghost btn-sm" id="fax-link" hidden>Fax</a>
+  <button type="button" class="owl-only owl-motion-toggle btn-ghost btn-sm" data-owl-toggle="motion" aria-pressed="false">Animationen aus</button>
+</header>
+<main>
+  <section class="owl-card owl-card--accent owl-fade-up">
+    <div class="tabs" role="tablist">
+      <button role="tab" class="btn-ghost btn-sm secondary" data-kind="scan" aria-selected="true">Scans</button>
+      <button role="tab" class="btn-ghost btn-sm secondary" data-kind="fax-sent" hidden>Faxe gesendet</button>
+      <button role="tab" class="btn-ghost btn-sm secondary" data-kind="fax-received" hidden>Faxe empfangen</button>
+    </div>
+    <label class="inline owl-check"><input type="checkbox" id="preview"> Scanvorschau anzeigen</label>
+    <div class="muted" id="hint"></div>
+    <div class="owl-table-wrap"><table class="owl-table"><thead id="head"></thead><tbody id="rows"><tr><td>(wird geladen …)</td></tr></tbody></table></div>
+  </section>
+</main>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const PREVIEW_KEY = 'addon.preview';
+  let kind = new URLSearchParams(location.search).get('kind') || 'scan';
+  const when = iso => (iso ? new Date(iso).toLocaleString('de-DE') : '');
+  const kb = n => (Number.isFinite(n) ? `${Math.max(1, Math.round(n / 1024))} KB` : '');
+  const cell = (tr, content) => { const td = document.createElement('td'); if (content instanceof Node) td.append(content); else td.textContent = content == null ? '' : String(content); tr.append(td); return td; };
+  const link = (href, text) => { const a = document.createElement('a'); a.href = href; a.target = '_blank'; a.textContent = text; return a; };
+  const tag = (text, cls) => { const s = document.createElement('span'); s.className = `tag ${cls}`; s.textContent = text; return s; };
+  const HINTS = {
+    scan: 'Alle Scans aus der Oberfläche, dem Schnellscan und der API (nicht die Brother-Gerätetasten). Datei-Links gelten, solange der Scan im Ausgabeordner liegt.',
+    'fax-sent': 'Gesendete Faxe und Sendefehler. Die letzten Sendungen sind als PDF aufbewahrt (Option history_keep).',
+    'fax-received': 'Empfangene Faxe und Empfangsfehler. Die letzten Faxe sind als PDF aufbewahrt (Option history_keep).'
+  };
+  const HEADS = {
+    scan: ['Zeit', 'Datei', 'Größe', 'Voreinstellung', 'Paperless'],
+    'fax-sent': ['Zeit', 'Ergebnis', 'Nummer', 'Seiten', 'Dokument / Meldung'],
+    'fax-received': ['Zeit', 'Ergebnis', 'Absender', 'Seiten', 'Datei / Meldung']
+  };
+
+  $('preview').checked = localStorage.getItem(PREVIEW_KEY) !== 'off';
+  $('preview').addEventListener('change', () => { localStorage.setItem(PREVIEW_KEY, $('preview').checked ? 'on' : 'off'); load(); });
+
+  function row(e) {
+    const tr = document.createElement('tr');
+    cell(tr, when(e.time));
+    if (kind === 'scan') {
+      const name = e.file || '';
+      if (e.available) {
+        const box = document.createElement('div');
+        if ($('preview').checked && /\.(pdf|jpe?g|png|tiff?)$/i.test(name)) {
+          const img = document.createElement('img'); img.className = 'thumb'; img.loading = 'lazy'; img.alt = '';
+          img.src = `../api/v1/files/${encodeURIComponent(name)}/thumbnail`; box.append(img, document.createElement('br'));
+        }
+        box.append(link(`../api/v1/files/${encodeURIComponent(name)}`, name));
+        cell(tr, box);
+      } else {
+        const s = document.createElement('span'); s.className = 'muted'; s.textContent = `${name} (nicht mehr vorhanden)`; cell(tr, s);
+      }
+      cell(tr, kb(e.size)); cell(tr, e.preset || '–'); cell(tr, e.copied ? 'ja' : '–');
+      return tr;
+    }
+    const ok = e.event === 'sent' || e.event === 'received';
+    cell(tr, tag(ok ? (kind === 'fax-sent' ? 'gesendet' : 'empfangen') : 'Fehler', ok ? 'ok' : 'err'));
+    cell(tr, kind === 'fax-sent' ? e.number : (e.sender || e.number || ''));
+    cell(tr, e.pages || '');
+    const route = kind === 'fax-sent' ? 'sent' : 'received';
+    const box = document.createElement('div');
+    if (e.available && e.archive) box.append(link(`../fax-api/${route}/${encodeURIComponent(e.archive)}`, e.archive));
+    const extra = [kind === 'fax-sent' ? e.source : '', e.available ? '' : e.archive, e.message].filter(Boolean).join(' | ');
+    if (extra) { if (box.childNodes.length) box.append(document.createElement('br')); const s = document.createElement('span'); s.className = 'muted'; s.textContent = extra; box.append(s); }
+    cell(tr, box);
+    return tr;
+  }
+
+  async function load() {
+    document.querySelectorAll('[data-kind]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.kind === kind)));
+    $('hint').textContent = HINTS[kind];
+    $('preview').parentElement.hidden = kind !== 'scan';
+    const head = $('head'); head.innerHTML = '';
+    const htr = document.createElement('tr'); HEADS[kind].forEach(h => { const th = document.createElement('th'); th.textContent = h; htr.append(th); }); head.append(htr);
+    const body = $('rows');
+    try {
+      const res = await fetch(`../addon-api/history?kind=${kind}&limit=200`);
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+      body.innerHTML = '';
+      if (!data.entries.length) { const tr = document.createElement('tr'); const td = cell(tr, 'Noch keine Einträge.'); td.colSpan = HEADS[kind].length; body.append(tr); }
+      data.entries.forEach(e => body.append(row(e)));
+    } catch (e) {
+      body.innerHTML = ''; const tr = document.createElement('tr'); cell(tr, `Verlauf nicht abrufbar: ${e.message}`).colSpan = 5; body.append(tr);
+    }
+  }
+
+  document.querySelectorAll('[data-kind]').forEach(b => b.addEventListener('click', () => {
+    kind = b.dataset.kind; history.replaceState(null, '', `?kind=${kind}`); load();
+  }));
+
+  fetch('../addon-api/info').then(r => r.json()).then(info => {
+    document.querySelector('[data-kind="fax-sent"]').hidden = !info.faxSend;
+    document.querySelector('[data-kind="fax-received"]').hidden = !info.faxReceive;
+    $('fax-link').hidden = !info.fax;
+  }).catch(() => {});
+  if (!HEADS[kind]) kind = 'scan';
+  load();
+  setInterval(() => { if (!document.hidden) load(); }, 30000);
+})();
+</script>
+</body>
+</html>

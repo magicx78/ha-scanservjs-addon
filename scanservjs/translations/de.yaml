@@ -155,3 +155,12 @@ configuration:
   fax_printer_host_ip:
     name: Fax-Drucker eigene IP (optional)
     description: "Leer = automatisch. IP, unter der Geraete im LAN den HA-Rechner erreichen."
+  fax_receive_notify:
+    name: Benachrichtigung bei Fax-Empfang
+    description: "Zeigt in Home Assistant eine Benachrichtigung je empfangenem Fax (Absender, Seiten, Datei). Standard: an."
+  ha_integration:
+    name: Home-Assistant-Anbindung
+    description: "Meldet Scans und Faxe als Ereignisse (scanservjs_scan_completed, scanservjs_fax_received, scanservjs_fax_sent, scanservjs_fax_failed) und Sensoren (sensor.scanservjs_*) an HA. Standard: an."
+  history_keep:
+    name: "Verlauf: aufbewahrte Faxe"
+    description: "Anzahl gesendeter und empfangener Faxe, die als PDF fuer den Verlauf in /data/fax bleiben (0 bis 1000, Standard 50). Die Kopie nach copy_scans_to ist davon unabhaengig."

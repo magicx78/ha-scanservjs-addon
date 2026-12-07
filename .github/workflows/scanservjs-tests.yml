@@ -1,0 +1,42 @@
+name: scanservjs Tests
+
+on:
+  push:
+    branches:
+      - "claude/**"
+      - main
+    paths:
+      - "scanservjs/**"
+  pull_request:
+    paths:
+      - "scanservjs/**"
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Syntax der Addon-Module
+        run: |
+          for f in scanservjs/config.local.js scanservjs/web/*.js scanservjs/fax/*.js; do node --check "$f"; done
+          bash -n scanservjs/run.sh
+
+      - name: Node-Tests (Fax-Nummern, Zusatz-API, HA-Anbindung)
+        run: node --test scanservjs/tests/*.test.js
+
+      - name: Python-Tests (Fax-Empfang)
+        run: |
+          pip install pytest
+          pytest scanservjs/tests/ -v --tb=short

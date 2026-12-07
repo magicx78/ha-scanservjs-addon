@@ -1,0 +1,241 @@
+/* Anbindung an Home Assistant (Option ha_integration, Standard an).
+ *
+ * Ueber die Supervisor-API (homeassistant_api: true, SUPERVISOR_TOKEN):
+ *   - Ereignisse fuer Automationen:
+ *       scanservjs_scan_completed, scanservjs_fax_received,
+ *       scanservjs_fax_sent, scanservjs_fax_failed
+ *   - Sensoren (Zustand = Zeitpunkt, device_class timestamp):
+ *       sensor.scanservjs_letzter_scan, sensor.scanservjs_fax_empfangen,
+ *       sensor.scanservjs_fax_gesendet
+ *     Ueber /api/states gesetzte Zustaende ueberleben keinen HA-Neustart; sie
+ *     werden deshalb beim Start und alle 10 Minuten neu geschrieben.
+ *   - Optional (fax_receive_notify) eine Benachrichtigung in HA je empfangenem Fax.
+ *
+ * Fax-Ereignisse kommen aus /data/fax/fax-log.jsonl (schreiben fax-api.js und
+ * pcfax-rx.py); die Datei wird alle 5 s auf neue Zeilen geprueft. Fehler beim
+ * Senden an HA werden nur einmal je Art protokolliert und brechen nichts ab.
+ */
+const fs = require('fs/promises');
+const path = require('path');
+
+const apiBase = () => process.env.HA_API_URL || 'http://supervisor/core/api';
+const FAX_LOG = path.join(process.env.FAX_DATA_DIR || '/data/fax', 'fax-log.jsonl');
+const POLL_MS = 5000;
+const REFRESH_MS = 10 * 60 * 1000;
+
+const enabled = () => process.env.HA_INTEGRATION !== 'false' && Boolean(process.env.SUPERVISOR_TOKEN || process.env.HA_API_URL);
+const reported = new Set();
+const sensors = new Map();
+
+async function call(method, urlPath, body) {
+  if (!enabled()) {
+    return false;
+  }
+  try {
+    const res = await fetch(`${apiBase()}${urlPath}`, {
+      method,
+      headers: { Authorization: `Bearer ${process.env.SUPERVISOR_TOKEN || ''}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(10000)
+    });
+    if (!res.ok) {
+      throw new Error(`HTTP ${res.status}`);
+    }
+    return true;
+  } catch (error) {
+    const key = `${urlPath.split('/')[1]}:${error.message}`;
+    if (!reported.has(key)) {
+      reported.add(key);
+      console.error(`[ha] ${urlPath}: ${error.message}`);
+    }
+    return false;
+  }
+}
+
+function fireEvent(type, data) {
+  return call('POST', `/events/${type}`, data);
+}
+
+function setSensor(entityId, state, attributes) {
+  sensors.set(entityId, { state, attributes });
+  return call('POST', `/states/${entityId}`, { state, attributes });
+}
+
+function notify(id, title, message) {
+  return call('POST', '/services/persistent_notification/create', { notification_id: id, title, message });
+}
+
+const ingressLink = () => {
+  const slug = process.env.FAX_ADDON_SLUG || '';
+  return slug ? `/hassio/ingress/${slug}` : '';
+};
+
+// --- Scans -------------------------------------------------------------------
+
+let scansToday = { day: '', count: 0 };
+
+function countToday() {
+  const day = new Date().toLocaleDateString('sv-SE', { timeZone: process.env.TZ || 'Europe/Berlin' });
+  if (scansToday.day !== day) {
+    scansToday = { day, count: 0 };
+  }
+  scansToday.count += 1;
+  return scansToday.count;
+}
+
+/** @param {{time: string, file: string, size: number, preset?: string, copied?: string}} entry */
+async function scanCompleted(entry) {
+  const data = { file: entry.file, size: entry.size, preset: entry.preset || '', copied: entry.copied || '', time: entry.time };
+  await fireEvent('scanservjs_scan_completed', data);
+  await setSensor('sensor.scanservjs_letzter_scan', entry.time, {
+    friendly_name: 'scanservjs letzter Scan',
+    icon: 'mdi:scanner',
+    device_class: 'timestamp',
+    datei: entry.file,
+    groesse_kb: Math.round((entry.size || 0) / 1024),
+    voreinstellung: entry.preset || '',
+    scans_heute: countToday()
+  });
+}
+
+// --- Fax ---------------------------------------------------------------------
+
+async function faxEvent(entry, initial) {
+  if (entry.event === 'received') {
+    const attributes = {
+      friendly_name: 'scanservjs Fax empfangen',
+      icon: 'mdi:fax',
+      device_class: 'timestamp',
+      absender: entry.sender || '',
+      nummer: entry.number || '',
+      seiten: entry.pages || 0,
+      datei: entry.file || ''
+    };
+    await setSensor('sensor.scanservjs_fax_empfangen', entry.time, attributes);
+    if (initial) {
+      return;
+    }
+    await fireEvent('scanservjs_fax_received', {
+      sender: entry.sender || '', number: entry.number || '', pages: entry.pages || 0,
+      file: entry.file || '', copied: entry.copied || '', time: entry.time
+    });
+    if (process.env.FAX_RX_NOTIFY !== 'false') {
+      // Absender kommt vom fremden Faxgeraet: Markdown-Zeichen entschaerfen.
+      const from = String(entry.sender || entry.number || 'unbekannt').replace(/[[\]()<>*_`\\]/g, ' ').slice(0, 60);
+      const link = ingressLink();
+      await notify(`scanservjs_fax_rx_${entry.time}`, 'Fax empfangen',
+        `Von ${from}, ${entry.pages || '?'} Seite${entry.pages === 1 ? '' : 'n'}: ${String(entry.file || '').replace(/[[\]()<>*_`\\]/g, ' ')}` +
+        (link ? `\n\n[Verlauf öffnen](${link}) → „Verlauf“` : ''));
+    }
+  } else if (entry.event === 'sent' || entry.event === 'send-error') {
+    const ok = entry.event === 'sent';
+    await setSensor('sensor.scanservjs_fax_gesendet', entry.time, {
+      friendly_name: 'scanservjs Fax gesendet',
+      icon: ok ? 'mdi:fax' : 'mdi:alert-circle',
+      device_class: 'timestamp',
+      ergebnis: ok ? 'gesendet' : 'fehler',
+      nummer: entry.number || '',
+      seiten: entry.pages || 0,
+      quelle: entry.source || '',
+      meldung: entry.message || ''
+    });
+    if (!initial) {
+      await fireEvent(ok ? 'scanservjs_fax_sent' : 'scanservjs_fax_failed', {
+        number: entry.number || '', pages: entry.pages || 0, source: entry.source || '',
+        message: entry.message || '', time: entry.time
+      });
+    }
+  } else if (entry.event === 'rx-error' && !initial) {
+    await fireEvent('scanservjs_fax_failed', { direction: 'receive', message: entry.message || '', time: entry.time });
+  }
+}
+
+let offset = 0;
+let polling = false;
+
+async function readNewLines(initial) {
+  let stat;
+  try {
+    stat = await fs.stat(FAX_LOG);
+  } catch (error) {
+    return [];
+  }
+  if (stat.size < offset) {
+    offset = 0; // Datei wurde gekuerzt oder neu angelegt
+  }
+  if (stat.size === offset) {
+    return [];
+  }
+  const handle = await fs.open(FAX_LOG, 'r');
+  try {
+    const length = stat.size - offset;
+    const buffer = Buffer.alloc(length);
+    await handle.read(buffer, 0, length, offset);
+    const text = buffer.toString('utf8');
+    const end = text.lastIndexOf('\n');
+    if (end < 0) {
+      return [];
+    }
+    offset += Buffer.byteLength(text.slice(0, end + 1));
+    const lines = text.slice(0, end).split('\n').filter(Boolean)
+      .map(line => { try { return JSON.parse(line); } catch (e) { return null; } })
+      .filter(Boolean);
+    if (initial) {
+      // Beim Start nur den jeweils letzten Stand als Sensor setzen, keine Ereignisse.
+      const last = {};
+      for (const entry of lines) {
+        if (entry.event === 'received') last.rx = entry;
+        if (entry.event === 'sent' || entry.event === 'send-error') last.tx = entry;
+      }
+      return [last.rx, last.tx].filter(Boolean);
+    }
+    return lines;
+  } finally {
+    await handle.close();
+  }
+}
+
+async function pollFaxLog(initial = false) {
+  if (polling) {
+    return;
+  }
+  polling = true;
+  try {
+    for (const entry of await readNewLines(initial)) {
+      await faxEvent(entry, initial);
+    }
+  } catch (error) {
+    console.error(`[ha] Fax-Protokoll: ${error.message}`);
+  } finally {
+    polling = false;
+  }
+}
+
+async function refreshSensors() {
+  for (const [entityId, value] of sensors) {
+    await call('POST', `/states/${entityId}`, value);
+  }
+}
+
+let started = false;
+
+/** @param {{lastScan?: object}} initialState */
+function start(initialState = {}) {
+  if (started || !enabled()) {
+    return;
+  }
+  started = true;
+  if (initialState.lastScan) {
+    const s = initialState.lastScan;
+    setSensor('sensor.scanservjs_letzter_scan', s.time, {
+      friendly_name: 'scanservjs letzter Scan', icon: 'mdi:scanner', device_class: 'timestamp',
+      datei: s.file, groesse_kb: Math.round((s.size || 0) / 1024), voreinstellung: s.preset || ''
+    });
+  }
+  pollFaxLog(true);
+  setInterval(() => { pollFaxLog(false); }, POLL_MS).unref();
+  setInterval(() => { refreshSensors(); }, REFRESH_MS).unref();
+  console.log('[ha] Home-Assistant-Anbindung aktiv (Ereignisse scanservjs_*, Sensoren sensor.scanservjs_*)');
+}
+
+module.exports = { start, scanCompleted, enabled, _faxEvent: faxEvent, _pollFaxLog: pollFaxLog };
