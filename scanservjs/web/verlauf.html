@@ -42,7 +42,7 @@
     'fax-received': 'Empfangene Faxe und Empfangsfehler. Die letzten Faxe sind als PDF aufbewahrt (Option history_keep).'
   };
   const HEADS = {
-    scan: ['Zeit', 'Datei', 'Größe', 'Voreinstellung', 'Paperless'],
+    scan: ['Zeit', 'Datei', 'Größe', 'Voreinstellung / Quelle', 'Paperless'],
     'fax-sent': ['Zeit', 'Ergebnis', 'Nummer', 'Seiten', 'Dokument / Meldung'],
     'fax-received': ['Zeit', 'Ergebnis', 'Absender', 'Seiten', 'Datei / Meldung']
   };
@@ -66,7 +66,7 @@
       } else {
         const s = document.createElement('span'); s.className = 'muted'; s.textContent = `${name} (nicht mehr vorhanden)`; cell(tr, s);
       }
-      cell(tr, kb(e.size)); cell(tr, e.preset || '–'); cell(tr, e.copied ? 'ja' : '–');
+      cell(tr, kb(e.size)); cell(tr, e.source ? `Drucker ${e.source}${e.title ? ': ' + e.title : ''}` : (e.preset || '–')); cell(tr, e.copied ? 'ja' : '–');
       return tr;
     }
     const ok = e.event === 'sent' || e.event === 'received';
