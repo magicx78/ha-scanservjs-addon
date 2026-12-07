@@ -5,6 +5,20 @@
 ### Changed
 - Dokumentation: Haupt-README auf Deutsch neu gestaltet (Banner `docs/images/readme-banner.svg`, Badge-Zeile, Abschnitte 01 bis 06) und an den Stand von scanservjs 1.8.0 angeglichen. Die ausfuehrliche Optionsreferenz steht neu in `scanservjs/DOCS.md`. Kein Code, keine Konfiguration und keine Version geaendert.
 
+## [scanservjs 1.9.0] - 2026-12-07
+
+### Added
+- **Schnellscan** (`<Ingress>/schnellscan/`): handytaugliche Scan-Seite mit denselben Feldern wie die scanservjs-Oberflaeche (Geraet, Quelle, ADF-Modus, Aufloesung, Modus, Mehrseitiges Scannen, Filter, Format) und gespeicherten **Voreinstellungen** (`/data/scan-presets.json`, fuer alle Geraete gleich, Standard per ★, Direktlink `?preset=<id>`). Alle Stapel-Modi inkl. Sortiert und Manuell.
+- **Scan per Voreinstellung ohne Browser:** `POST /addon-api/presets/<id>/scan` (z. B. `rest_command` aus HA), nur fuer Stapel-Modus Aus oder Automatisch.
+- **Scanvorschau an/aus:** Knopf unten rechts blendet die Vorschau-Spalte der Scan-Seite aus (je Browser gemerkt); derselbe Schalter steuert Vorschaubilder in Schnellscan und Verlauf.
+- **Verlauf** (`<Ingress>/verlauf/`): Scans (`/data/scan-history.jsonl`), gesendete Faxe und empfangene Faxe mit PDF-Links. Gesendete Faxe werden dafuer in `/data/fax/sent` aufbewahrt. Neue Option `history_keep` (Standard 50).
+- **Home-Assistant-Anbindung** (Option `ha_integration`, Standard an): Ereignisse `scanservjs_scan_completed`, `scanservjs_fax_received`, `scanservjs_fax_sent`, `scanservjs_fax_failed` und Sensoren `sensor.scanservjs_letzter_scan`, `sensor.scanservjs_fax_empfangen`, `sensor.scanservjs_fax_gesendet`. Option `fax_receive_notify` (Standard an): HA-Benachrichtigung je empfangenem Fax.
+- Blueprint `blueprints/automation/scanservjs/fax_empfangen_benachrichtigen.yaml`: Handy-Benachrichtigung bei Fax-Empfang.
+- CI-Workflow `scanservjs-tests.yml` (Syntax, Node-Tests, Python-Tests der App).
+
+### Changed
+- Die Knoepfe unten rechts in der Oberflaeche sind jetzt eine Leiste (Vorschau, Schnellscan, Verlauf, Fax). Sie erscheinen auch ohne Fax.
+
 ## [scanservjs 1.8.0] - 2026-11-30
 
 ### Added

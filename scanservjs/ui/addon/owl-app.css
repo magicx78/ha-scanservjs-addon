@@ -109,8 +109,11 @@ body { background: transparent; color: var(--text); }
 /* Vorschaubild: duenner Rahmen im Akzent */
 .v-main img { outline: 1px solid var(--border); }
 
-/* Fax-Knopf: .btn-primary .btn-sm .owl-glow aus der Vorlage, nur Lage hier */
+/* Knoepfe unten rechts (web/nav.js): Vorschau, Schnellscan, Verlauf (.btn-ghost),
+   Fax (.btn-primary .owl-glow); Lage steht in nav.js */
 #addon-fax-link { box-shadow: none; }
+#addon-nav .btn-ghost { background: rgba(2,1,10,.85); backdrop-filter: blur(8px); }
+#addon-nav button[aria-pressed="false"] { color: var(--muted); border-color: var(--border); }
 
 /* Sanftes Einblenden des Inhalts (Keyframes aus owl-motion.css) */
 .v-main > * { animation: owl-fade-up .6s var(--ease) both; }
