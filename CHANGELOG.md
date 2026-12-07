@@ -5,6 +5,16 @@
 ### Changed
 - Dokumentation: Haupt-README auf Deutsch neu gestaltet (Banner `docs/images/readme-banner.svg`, Badge-Zeile, Abschnitte 01 bis 06) und an den Stand von scanservjs 1.8.0 angeglichen. Die ausfuehrliche Optionsreferenz steht neu in `scanservjs/DOCS.md`. Kein Code, keine Konfiguration und keine Version geaendert.
 
+## [scanservjs 1.10.0] - 2026-12-07
+
+### Added
+- **Netzwerkdrucker „HA-Scan“** (Option `scan_printer_enable`, Standard aus): zweite CUPS-Warteschlange neben HA-Fax, die nie druckt. Das Backend `scaninbox` legt jeden Auftrag als PDF in `/data/scanprinter/inbox`; `scanprinter/scan-printer.js` rastert ihn mit Ghostscript wie einen Scan (Aufloesung, Farbe/Grau/Schwarzweiss), fuehrt dieselbe scanservjs-Pipeline aus (PDF, OCR, Einzelblaetter, JPG; `original` behaelt das PDF) und legt das Ergebnis im Ausgabeordner ab. Danach wie bei jedem Scan: Kopie nach `copy_scans_to` (abschaltbar), Eintrag im Verlauf, Ereignis `scanservjs_scan_completed`. Neue Optionen `scan_printer_port`, `scan_printer_format`, `scan_printer_mode`, `scan_printer_resolution`, `scan_printer_copy_to_target`, `scan_printer_host_ip`. Schluesselwoerter im Dokumentnamen (`OCR`, `Einzelblatt`, `JPG`, `Original`, `PDF`, `Farbe`, `Grau`, `SW`, `300dpi`, `Paperless`, `OhnePaperless`) steuern einzelne Auftraege.
+- Testanleitung `docs/ha-scan-testanleitung.md`, Node-Tests `scanservjs/tests/scan-printer.test.js`.
+
+### Changed
+- HA-Fax und HA-Scan teilen sich einen CUPS und einen IPP-Port (`fax_printer_port`, ohne HA-Fax `scan_printer_port`). `fax-mdns.py` gibt mehrere Warteschlangen bekannt (`FAX_MDNS_QUEUES`); HA-Fax behaelt seine UUID.
+- Verlauf und Ereignis `scanservjs_scan_completed` haben die Felder `source` (`scan` oder `HA-Scan`) und `title`.
+
 ## [scanservjs 1.9.0] - 2026-12-07
 
 ### Added
