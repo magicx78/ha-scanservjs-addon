@@ -1,0 +1,50 @@
+/* Grundaussehen der Addon-Seiten Schnellscan und Verlauf (ohne Theme, hell/dunkel).
+   Mit ui_theme: owl legt run.sh zusaetzlich die Marken-Vorlage und
+   theme/addon/owl-fax.css darueber (wie bei der Fax-Seite). */
+:root { color-scheme: light dark; --bg:#fafafa; --fg:#212121; --muted:#666; --card:#fff; --line:#ddd; --accent:#1976d2; --err:#c62828; --ok:#2e7d32; }
+@media (prefers-color-scheme: dark) { :root { --bg:#121212; --fg:#eee; --muted:#aaa; --card:#1e1e1e; --line:#333; --accent:#64b5f6; --err:#ef9a9a; --ok:#a5d6a7; } }
+body { margin:0; font:15px/1.45 system-ui, sans-serif; background:var(--bg); color:var(--fg); }
+header { padding:12px 16px; border-bottom:1px solid var(--line); display:flex; gap:12px 16px; align-items:center; flex-wrap:wrap; }
+header a { color:var(--accent); text-decoration:none; }
+main { max-width:820px; margin:0 auto; padding:16px; display:grid; gap:16px; }
+section { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:16px; min-width:0; }
+h1 { font-size:18px; margin:0; } h2 { font-size:16px; margin:0 0 12px; }
+label { display:block; margin:10px 0 4px; font-weight:600; }
+select, input[type=text] { width:100%; box-sizing:border-box; padding:8px; font:inherit; background:var(--bg); color:var(--fg); border:1px solid var(--line); border-radius:4px; }
+button { margin-top:14px; padding:9px 18px; font:inherit; border:0; border-radius:4px; background:var(--accent); color:#fff; cursor:pointer; }
+button:disabled { opacity:.5; cursor:default; }
+button.secondary { background:transparent; color:var(--accent); border:1px solid var(--accent); }
+.muted { color:var(--muted); font-size:13px; }
+.msg { margin-top:12px; white-space:pre-wrap; } .err { color:var(--err); } .ok { color:var(--ok); }
+table { width:100%; border-collapse:collapse; font-size:13px; } td, th { text-align:left; padding:4px 6px; border-bottom:1px solid var(--line); vertical-align:top; }
+a { color:var(--accent); }
+html:not(.owl-js) .owl-only, html:not(.owl-js) .owl-blobs { display:none; }
+[hidden] { display:none !important; }
+
+/* Schnellscan */
+.grid2 { display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:0 16px; }
+.presets { display:flex; flex-wrap:wrap; gap:8px; }
+.presets button { margin:0; }
+.presets button[aria-pressed="true"] { background:var(--accent); color:#fff; }
+.check-list { display:flex; flex-wrap:wrap; gap:4px 18px; }
+.check-list label, label.inline { font-weight:normal; display:flex; gap:6px; align-items:center; margin:6px 0; }
+.actions { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+.actions button { margin-top:14px; }
+#scan { font-size:17px; padding:12px 28px; }
+.result img { display:block; max-width:256px; width:100%; margin-top:12px; border:1px solid var(--line); }
+.batch { margin-top:12px; padding:12px; border:1px dashed var(--accent); border-radius:6px; }
+.batch img { max-width:256px; width:100%; display:block; margin:8px 0; }
+
+/* Verlauf */
+.tabs { display:flex; gap:8px; flex-wrap:wrap; }
+.tabs button { margin:0; }
+.tabs button[aria-selected="true"] { background:var(--accent); color:#fff; }
+.tag { display:inline-block; padding:0 6px; border-radius:3px; font-size:12px; border:1px solid currentColor; }
+.tag.err { color:var(--err); } .tag.ok { color:var(--ok); }
+.thumb { width:64px; height:auto; border:1px solid var(--line); }
+
+@media (max-width:600px) {
+  main { padding:12px 8px 40px; }
+  section { padding:14px 12px; }
+  td, th { padding:6px 4px; }
+}
