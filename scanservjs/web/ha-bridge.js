@@ -85,7 +85,8 @@ function countToday() {
 
 /** @param {{time: string, file: string, size: number, preset?: string, copied?: string}} entry */
 async function scanCompleted(entry) {
-  const data = { file: entry.file, size: entry.size, preset: entry.preset || '', copied: entry.copied || '', time: entry.time };
+  const data = { file: entry.file, size: entry.size, preset: entry.preset || '', copied: entry.copied || '', time: entry.time,
+    source: entry.source || 'scan', title: entry.title || '' };
   await fireEvent('scanservjs_scan_completed', data);
   await setSensor('sensor.scanservjs_letzter_scan', entry.time, {
     friendly_name: 'scanservjs letzter Scan',

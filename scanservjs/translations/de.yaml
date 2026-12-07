@@ -164,3 +164,24 @@ configuration:
   history_keep:
     name: "Verlauf: aufbewahrte Faxe"
     description: "Anzahl gesendeter und empfangener Faxe, die als PDF fuer den Verlauf in /data/fax bleiben (0 bis 1000, Standard 50). Die Kopie nach copy_scans_to ist davon unabhaengig."
+  scan_printer_enable:
+    name: Scan-Drucker HA-Scan
+    description: "Stellt im LAN den Drucker 'HA-Scan' bereit (AirPrint/IPP Everywhere, ohne Treiber). Er druckt nie: jeder Auftrag wird wie ein Scan abgelegt (scanservjs-Dateien, Verlauf, optional copy_scans_to). Einstellungen per Schluesselwort im Dokumentnamen, z. B. 'Rechnung OCR Grau 300dpi'. Standard: aus."
+  scan_printer_port:
+    name: Scan-Drucker Port
+    description: "IPP-Port von HA-Scan im LAN. Standard: 631. Ist HA-Fax an, gilt dessen Port (fax_printer_port), beide teilen sich einen CUPS."
+  scan_printer_format:
+    name: Scan-Drucker Format
+    description: "Vorgabe fuer das Ergebnis: pdf, pdf_ocr (durchsuchbar, ocr_lang), pdf_sheets (je Seite ein PDF), jpg oder original (PDF unveraendert). Schluesselwoerter im Namen: PDF, OCR, Einzelblatt, JPG, Original. Standard: pdf."
+  scan_printer_mode:
+    name: Scan-Drucker Farbe
+    description: "auto (wie im Druckdialog gewaehlt, sonst Farbe), color, gray oder lineart (Schwarzweiss). Schluesselwoerter: Farbe, Grau, SW. Standard: auto."
+  scan_printer_resolution:
+    name: Scan-Drucker Aufloesung (dpi)
+    description: "Aufloesung beim Rastern wie beim Scannen (75 bis 600, gerundet auf 75, 100, 150, 200, 300, 400 oder 600). Schluesselwort z. B. 150dpi. Standard: 300."
+  scan_printer_copy_to_target:
+    name: Scan-Drucker Kopie nach copy_scans_to
+    description: "Ergebnis wie einen Scan zusaetzlich nach copy_scans_to (Paperless) kopieren. Schluesselwoerter: Paperless, OhnePaperless. Standard: an."
+  scan_printer_host_ip:
+    name: Scan-Drucker eigene IP (optional)
+    description: "Leer = automatisch (oder fax_printer_host_ip). IP, unter der Geraete im LAN den HA-Rechner erreichen."

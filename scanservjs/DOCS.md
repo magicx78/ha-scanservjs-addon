@@ -118,6 +118,38 @@ IPP Everywhere/AirPrint, Bekanntgabe per mDNS/DNS-SD auf `fax_printer_port` (Sta
 - Ohne, mit mehreren oder mit ungültiger Nummer wartet der Auftrag unter **Wartende Faxe** (Vorschau, Nummer, Bestätigen, Senden oder Verwerfen) und Home Assistant zeigt eine Benachrichtigung. Nach `fax_printer_wait_hours` (Standard 24) wird er gelöscht.
 - Zugriff nur aus lokalen Netzen; `BRFAX`, Verwaltung und Abbrechen nur im Add-on.
 
+## Netzwerkdrucker „HA-Scan“ (ab 1.10.0, `scan_printer_enable`, aus)
+
+Ein zweiter Drucker im LAN, der **nie druckt**: Jeder Auftrag wird abgelegt, als wäre er gescannt worden. Er braucht weder Fax noch Brother. Beide Netzwerkdrucker teilen sich einen CUPS und einen Port: Ist HA-Fax an, gilt `fax_printer_port`, sonst `scan_printer_port` (Standard 631). Bekanntgabe per mDNS wie bei HA-Fax, Zugriff nur aus lokalen Netzen.
+
+Ablauf je Auftrag:
+
+1. CUPS wandelt den Auftrag in ein PDF, das Backend `scaninbox` legt es in `/data/scanprinter/inbox`.
+2. Ghostscript rastert das PDF mit Auflösung und Farbmodus wie ein Scanner (Format `original` behält das PDF).
+3. Dieselbe scanservjs-Pipeline wie in der Oberfläche erzeugt das Ergebnis; mehrere Dateien werden wie bei scanservjs ein ZIP.
+4. Die Datei liegt im scanservjs-Ausgabeordner (`output_dir`, Tab **Dateien**) als `scan_<Datum Zeit>_<Dokumentname>.<Endung>`.
+5. Wie bei einem Scan: Kopie nach `copy_scans_to` (wenn `scan_printer_copy_to_target`), Eintrag im **Verlauf** (Quelle „Drucker HA-Scan“) und Ereignis `scanservjs_scan_completed` mit `source: HA-Scan` und `title`.
+
+| Option | Standard | Werte |
+| :--- | :--- | :--- |
+| `scan_printer_format` | `pdf` | `pdf` = „PDF (JPG, hohe Qualität)“, `pdf_ocr` = „OCR, PDF (JPG, hohe Qualität)“ mit `ocr_lang`, `pdf_sheets` = „PDF Einzelblätter“ (je Seite ein Dokument), `jpg` = „JPG, hohe Qualität“, `original` = PDF unverändert |
+| `scan_printer_mode` | `auto` | `auto` (Druckdialog: Schwarzweiß/Graustufen → `gray`, sonst Farbe), `color`, `gray`, `lineart` |
+| `scan_printer_resolution` | `300` | 75 bis 600, gerundet auf 75, 100, 150, 200, 300, 400, 600 |
+| `scan_printer_copy_to_target` | `true` | Kopie nach `copy_scans_to` |
+| `scan_printer_port` | `631` | nur ohne HA-Fax |
+| `scan_printer_host_ip` | leer | eigene IP für mDNS, falls die Automatik falsch liegt (sonst `fax_printer_host_ip`) |
+
+**Pro Auftrag** gelten Schlüsselwörter im Dokumentnamen (eigene Wörter, Groß-/Kleinschreibung egal; eine Dateiendung wie `.pdf` zählt nicht). Sie gehen den Optionen und dem Druckdialog vor und werden aus dem Dateinamen entfernt:
+
+| Schlüsselwort | Wirkung |
+| :--- | :--- |
+| `PDF`, `OCR`, `Einzelblatt`/`Einzelblaetter`/`Einzeln`, `JPG`, `Original` | Format (OCR vor Einzelblatt vor JPG vor Original vor PDF) |
+| `Farbe`/`Color`, `Grau`/`Graustufen`/`Gray`, `SW`/`Schwarzweiss`/`Lineart` | Farbmodus |
+| `150dpi`, `300 dpi` … | Auflösung |
+| `Paperless`, `OhnePaperless` | Kopie nach `copy_scans_to` ja/nein |
+
+Beispiel: Dokument `Rechnung Stadtwerke OCR Grau` → `scan_2026-12-07 10.15.03_Rechnung Stadtwerke.pdf`, durchsuchbar, Graustufen, 300 dpi, Kopie an Paperless. Fehlerhafte Aufträge liegen in `/data/scanprinter/failed` (die letzten 20, mit Fehlertext), nie im Ausgabeordner. Testanleitung: [`docs/ha-scan-testanleitung.md`](../docs/ha-scan-testanleitung.md).
+
 ## Schnellscan vom Handy oder PC (ab 1.9.0)
 
 Knopf **Schnellscan** unten rechts in der Oberfläche oder `<Ingress>/schnellscan/` (im LAN auch `http://<HA-IP>:8080/schnellscan/`). Die Seite ist fürs Handy gebaut und bietet dieselben Felder wie die scanservjs-Oberfläche: Gerät, Quelle, ADF-Modus, Auflösung, Modus, Mehrseitiges Scannen, Filter und Format.
@@ -162,7 +194,7 @@ Die App meldet über die Supervisor-API (kein Token nötig):
 
 | Ereignis | Daten |
 | :--- | :--- |
-| `scanservjs_scan_completed` | `file`, `size`, `preset`, `copied`, `time` |
+| `scanservjs_scan_completed` | `file`, `size`, `preset`, `copied`, `time`, `source` (`scan` oder `HA-Scan`), `title` (Dokumentname beim Drucker HA-Scan) |
 | `scanservjs_fax_received` | `sender`, `number`, `pages`, `file`, `copied`, `time` |
 | `scanservjs_fax_sent` | `number`, `pages`, `source`, `time` |
 | `scanservjs_fax_failed` | `number`, `pages`, `source`, `message`, `time` (beim Empfang `direction: receive`) |

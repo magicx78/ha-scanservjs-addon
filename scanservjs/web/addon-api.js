@@ -197,13 +197,22 @@ let appended = 0;
  * Traegt einen fertigen Scan ein und meldet ihn an HA.
  * @param {{name: string, fullname: string, size?: number}} fileInfo
  * @param {string} copied  Ziel der Paperless-Kopie (leer = keine)
+ * @param {{source?: string, title?: string}} [extra]  Herkunft, z. B. Drucker HA-Scan
  */
-async function recordScan(fileInfo, copied) {
+async function recordScan(fileInfo, copied, extra = {}) {
   let size = fileInfo.size;
   if (!Number.isFinite(size)) {
     size = (await fs.stat(fileInfo.fullname).catch(() => ({ size: 0 }))).size;
   }
   const entry = { time: new Date().toISOString(), file: fileInfo.name, size, preset: pendingPreset, copied: copied || '' };
+  if (extra && extra.source) {
+    // Druckauftrag (HA-Scan): Herkunft statt Voreinstellung, Dokumentname dazu.
+    entry.source = String(extra.source).slice(0, 40);
+    entry.preset = entry.source;
+    if (extra.title) {
+      entry.title = String(extra.title).slice(0, 200);
+    }
+  }
   await fs.mkdir(DATA_DIR, { recursive: true });
   await fs.appendFile(HISTORY_FILE, `${JSON.stringify(entry)}\n`);
   appended += 1;
