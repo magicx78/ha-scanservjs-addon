@@ -1,0 +1,284 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Schnellscan</title>
+<link rel="stylesheet" href="../addon-web/page.css">
+<script src="../addon-web/labels.js"></script>
+</head>
+<body class="owl-grid-bg">
+<div class="owl-blobs owl-blobs--page" aria-hidden="true"><i class="owl-blob b1"></i><i class="owl-blob b2"></i><i class="owl-blob b3"></i></div>
+<header class="owl-nav">
+  <a href="../" class="btn-ghost btn-sm">&larr; Scannen</a><h1 class="owl-logo"><span class="owl-only status-dot owl-blink"></span>Schnellscan</h1>
+  <a href="../verlauf/" class="btn-ghost btn-sm">Verlauf</a>
+  <a href="../fax/" class="btn-ghost btn-sm" id="fax-link" hidden>Fax</a>
+  <button type="button" class="owl-only owl-motion-toggle btn-ghost btn-sm" data-owl-toggle="motion" aria-pressed="false">Animationen aus</button>
+</header>
+<main>
+  <section class="owl-card owl-card--accent owl-fade-up">
+    <h2 class="section-label"><span class="num"></span>Voreinstellungen</h2>
+    <div class="presets" id="presets"><span class="muted">(wird geladen …)</span></div>
+    <div class="muted" id="preset-hint">Tippen wählt eine Voreinstellung; ★ = startet beim Öffnen. Gespeichert für alle Geräte (Handy und PC).</div>
+  </section>
+
+  <section class="owl-card owl-card--accent owl-fade-up d1">
+    <h2 class="section-label"><span class="num"></span>Einstellungen</h2>
+    <div class="grid2">
+      <div><label class="owl-label" for="device">Gerät</label><select id="device" class="owl-input"></select></div>
+      <div id="f-source"><label class="owl-label" for="source">Quelle</label><select id="source" class="owl-input"></select></div>
+      <div id="f-adf"><label class="owl-label" for="adfMode">ADF-Modus</label><select id="adfMode" class="owl-input"></select></div>
+      <div><label class="owl-label" for="resolution">Auflösung</label><select id="resolution" class="owl-input"></select></div>
+      <div id="f-mode"><label class="owl-label" for="mode">Modus</label><select id="mode" class="owl-input"></select></div>
+      <div><label class="owl-label" for="batch">Mehrseitiges Scannen</label><select id="batch" class="owl-input"></select></div>
+    </div>
+    <label class="owl-label" for="pipeline">Format</label><select id="pipeline" class="owl-input"></select>
+    <label class="owl-label">Filter</label><div class="check-list" id="filters"></div>
+    <label class="inline owl-check"><input type="checkbox" id="preview"> Scanvorschau anzeigen</label>
+    <div class="actions">
+      <button id="scan" class="btn-primary">Scannen</button>
+      <button id="save-new" class="secondary btn-ghost btn-sm">Als neue Voreinstellung …</button>
+      <button id="save" class="secondary btn-ghost btn-sm" hidden>Voreinstellung aktualisieren</button>
+      <button id="make-default" class="secondary btn-ghost btn-sm" hidden>★ Standard</button>
+      <button id="delete" class="secondary btn-ghost btn-sm" hidden>Löschen</button>
+    </div>
+    <div id="batch-box" class="batch" hidden>
+      <div id="batch-text"></div>
+      <img id="batch-img" alt="Vorschau der Seite" hidden>
+      <div class="actions">
+        <button id="batch-next" class="btn-primary btn-sm">Weiter</button>
+        <button id="batch-redo" class="secondary btn-ghost btn-sm" hidden>Seite wiederholen</button>
+        <button id="batch-finish" class="secondary btn-ghost btn-sm" hidden>Fertig</button>
+      </div>
+    </div>
+    <div id="msg" class="msg"></div>
+    <div id="result" class="result" hidden></div>
+  </section>
+
+  <section class="owl-card owl-card--accent owl-fade-up d2">
+    <h2 class="section-label"><span class="num"></span>Ohne Browser scannen</h2>
+    <div class="muted">Jede Voreinstellung mit „Mehrseitiges Scannen“ <em>Aus</em> oder <em>Automatisch</em> lässt sich auch aus Home Assistant starten (z.&nbsp;B. per <code>rest_command</code>):</div>
+    <pre id="api-hint" class="muted">Erst eine Voreinstellung speichern.</pre>
+  </section>
+</main>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const t = window.addonLabel;
+  const PREVIEW_KEY = 'addon.preview';
+  let context = null;
+  let store = { defaultId: '', presets: [] };
+  let current = null; // gewaehlte Voreinstellung (id) oder null
+  let busy = false;
+
+  const msg = (text, cls) => { $('msg').textContent = text; $('msg').className = `msg ${cls || ''}`; };
+  async function json(res) {
+    let body = {};
+    try { body = await res.json(); } catch (e) { /* leer */ }
+    if (!res.ok) throw new Error(body.error || body.message || `HTTP ${res.status}`);
+    return body;
+  }
+  // value: gespeicherter Wert; fehlt er in der Liste (anderes Geraet), gilt fallback (Geraete-Standard).
+  const fill = (sel, items, value, fallback) => {
+    sel.innerHTML = '';
+    items.forEach(i => sel.append(new Option(i.text, i.value)));
+    const has = v => v !== undefined && v !== null && items.some(i => String(i.value) === String(v));
+    if (has(value)) sel.value = String(value); else if (has(fallback)) sel.value = String(fallback);
+  };
+  const device = () => context.devices.find(d => d.id === $('device').value) || context.devices[0];
+
+  // --- Vorschau-Schalter (gleicher Wert wie der Schalter in der Scan-Oberflaeche) ---
+  $('preview').checked = localStorage.getItem(PREVIEW_KEY) !== 'off';
+  $('preview').addEventListener('change', () => localStorage.setItem(PREVIEW_KEY, $('preview').checked ? 'on' : 'off'));
+
+  // --- Felder wie in der scanservjs-Oberflaeche ---
+  function showDevice(req) {
+    const d = device();
+    const f = d.features;
+    const p = (req && req.params) || {};
+    const feat = (key, group) => (f[key] ? f[key].options.map(v => ({ value: v, text: group ? t(group, v) : String(v) })) : []);
+    $('f-source').hidden = !f['--source'];
+    $('f-adf').hidden = !f['--adf-mode'];
+    $('f-mode').hidden = !f['--mode'];
+    fill($('source'), feat('--source', 'source'), p.source, (f['--source'] || {}).default);
+    fill($('adfMode'), feat('--adf-mode'), p.adfMode, (f['--adf-mode'] || {}).default);
+    fill($('resolution'), feat('--resolution'), p.resolution, f['--resolution'].default);
+    fill($('mode'), feat('--mode', 'mode'), p.mode, (f['--mode'] || {}).default);
+    fill($('batch'), d.settings.batchMode.options.map(v => ({ value: v, text: t('batch-mode', v) })), req && req.batch, d.settings.batchMode.default);
+    fill($('pipeline'), d.settings.pipeline.options.map(v => ({ value: v, text: t('pipeline', v) })), req && req.pipeline, d.settings.pipeline.default);
+    const chosen = new Set((req && req.filters) || d.settings.filters.default || []);
+    $('filters').innerHTML = '';
+    d.settings.filters.options.forEach(v => {
+      const l = document.createElement('label'); l.className = 'owl-check';
+      const c = document.createElement('input'); c.type = 'checkbox'; c.value = v; c.checked = chosen.has(v);
+      l.append(c, ` ${t('filter', v)}`); $('filters').append(l);
+    });
+  }
+
+  function readForm() {
+    const d = device();
+    const params = { deviceId: d.id, resolution: Number($('resolution').value) };
+    if (d.features['--source']) params.source = $('source').value;
+    if (d.features['--adf-mode']) params.adfMode = $('adfMode').value;
+    if (d.features['--mode']) params.mode = $('mode').value;
+    return {
+      params,
+      filters: [...$('filters').querySelectorAll('input:checked')].map(c => c.value),
+      pipeline: $('pipeline').value,
+      batch: $('batch').value
+    };
+  }
+
+  function applyRequest(req) {
+    if (req && req.params && context.devices.some(d => d.id === req.params.deviceId)) {
+      $('device').value = req.params.deviceId;
+    }
+    showDevice(req);
+  }
+
+  // --- Voreinstellungen ---
+  function renderPresets() {
+    const box = $('presets'); box.innerHTML = '';
+    if (!store.presets.length) {
+      const s = document.createElement('span'); s.className = 'muted';
+      s.textContent = 'Noch keine. Einstellungen wählen und „Als neue Voreinstellung …“.'; box.append(s);
+    }
+    store.presets.forEach(p => {
+      const b = document.createElement('button');
+      b.className = 'btn-ghost btn-sm secondary';
+      b.textContent = `${p.id === store.defaultId ? '★ ' : ''}${p.name}`;
+      b.setAttribute('aria-pressed', String(p.id === current));
+      b.addEventListener('click', () => select(p.id));
+      box.append(b);
+    });
+    const sel = store.presets.find(p => p.id === current);
+    $('save').hidden = $('delete').hidden = $('make-default').hidden = !sel;
+    if (sel) {
+      const base = `${location.origin}${location.pathname.replace(/schnellscan\/?$/, '')}`;
+      const direct = `http://<HA-IP>:8080/addon-api/presets/${sel.id}/scan`;
+      $('api-hint').textContent = `„${sel.name}“:\nPOST ${direct}\n\nrest_command:\n  scan_${sel.id}:\n    url: "${direct}"\n    method: post\n    timeout: 900\n\n(Seite: ${base}schnellscan/?preset=${sel.id})`;
+    } else if (store.presets.length) {
+      $('api-hint').textContent = 'Voreinstellung antippen, um den Aufruf zu sehen.';
+    }
+  }
+
+  function select(id) {
+    current = id;
+    const p = store.presets.find(x => x.id === id);
+    if (p) applyRequest(p.request);
+    renderPresets();
+  }
+
+  async function savePresets(next) {
+    store = await json(await fetch('../addon-api/presets', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(next) }));
+  }
+
+  $('save-new').addEventListener('click', async () => {
+    const name = (prompt('Name der Voreinstellung (z. B. „Brief ADF 300 dpi“):') || '').trim();
+    if (!name) return;
+    try {
+      await savePresets({ defaultId: store.defaultId, presets: [...store.presets, { name, request: readForm() }] });
+      current = store.presets[store.presets.length - 1].id;
+      renderPresets(); msg(`Gespeichert: ${name}`, 'ok');
+    } catch (e) { msg(e.message, 'err'); }
+  });
+  $('save').addEventListener('click', async () => {
+    try {
+      await savePresets({ defaultId: store.defaultId, presets: store.presets.map(p => (p.id === current ? { ...p, request: readForm() } : p)) });
+      renderPresets(); msg('Voreinstellung aktualisiert.', 'ok');
+    } catch (e) { msg(e.message, 'err'); }
+  });
+  $('make-default').addEventListener('click', async () => {
+    try { await savePresets({ ...store, defaultId: current }); renderPresets(); msg('Startet ab jetzt beim Öffnen.', 'ok'); } catch (e) { msg(e.message, 'err'); }
+  });
+  $('delete').addEventListener('click', async () => {
+    const p = store.presets.find(x => x.id === current);
+    if (!p || !confirm(`Voreinstellung „${p.name}“ löschen?`)) return;
+    try {
+      await savePresets({ defaultId: store.defaultId === current ? '' : store.defaultId, presets: store.presets.filter(x => x.id !== current) });
+      current = null; renderPresets(); msg('Gelöscht.', 'ok');
+    } catch (e) { msg(e.message, 'err'); }
+  });
+  $('device').addEventListener('change', () => showDevice(null));
+
+  // --- Scannen (Durchgaenge wie die scanservjs-Oberflaeche) ---
+  const presetName = () => (store.presets.find(p => p.id === current) || {}).name || '';
+  const showable = name => /\.(pdf|jpe?g|png|tiff?)$/i.test(name);
+
+  function finished(file) {
+    msg(`Fertig: ${file.name}`, 'ok');
+    const box = $('result'); box.innerHTML = ''; box.hidden = false;
+    const a = document.createElement('a'); a.href = `../api/v1/files/${encodeURIComponent(file.name)}`; a.textContent = 'Herunterladen'; a.target = '_blank';
+    box.append(a);
+    if (!$('fax-link').hidden && /\.(pdf|jpe?g|png|tiff?)$/i.test(file.name)) {
+      box.append(' · ');
+      const f = document.createElement('a'); f.href = '../fax/'; f.textContent = 'Als Fax senden'; box.append(f);
+    }
+    if ($('preview').checked && showable(file.name)) {
+      const img = document.createElement('img'); img.alt = `Vorschau ${file.name}`;
+      img.src = `../api/v1/files/${encodeURIComponent(file.name)}/thumbnail`;
+      box.append(img);
+    }
+  }
+
+  async function pass(request, index) {
+    return json(await fetch('../addon-api/scan', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ request, index, preset: presetName() }) }));
+  }
+
+  function askBatch(text, image, manual) {
+    return new Promise(resolve => {
+      $('batch-box').hidden = false; $('batch-text').textContent = text;
+      $('batch-img').hidden = !(image && $('preview').checked);
+      if (image) $('batch-img').src = `data:image/jpeg;base64,${image}`;
+      $('batch-redo').hidden = $('batch-finish').hidden = !manual;
+      $('batch-next').textContent = manual ? 'Nächste Seite' : 'Weiter';
+      const done = v => { $('batch-box').hidden = true; ['batch-next', 'batch-redo', 'batch-finish'].forEach(id => { $(id).onclick = null; }); resolve(v); };
+      $('batch-next').onclick = () => done('next');
+      $('batch-redo').onclick = () => done('redo');
+      $('batch-finish').onclick = () => done('finish');
+    });
+  }
+
+  $('scan').addEventListener('click', async () => {
+    if (busy) return;
+    busy = true; $('scan').disabled = true; $('result').hidden = true;
+    const request = readForm();
+    try {
+      let index = 1;
+      for (;;) {
+        msg(index > 1 ? `Scanne Durchgang ${index} …` : 'Scanne …');
+        const r = await pass(request, index);
+        if (r.file) { finished(r.file); break; }
+        if (!('index' in r)) throw new Error('Unerwartete Antwort von scanservjs');
+        const manual = request.batch === 'manual';
+        msg('');
+        const answer = await askBatch(manual ? `Seite ${r.index} gescannt. Nächste Seite einlegen oder fertig.` : 'Stapel umdrehen und wieder einlegen, dann „Weiter“.', r.image, manual);
+        index = answer === 'finish' ? -1 : answer === 'redo' ? r.index : r.index + 1;
+      }
+    } catch (e) {
+      msg(`Scan fehlgeschlagen: ${e.message}`, 'err');
+    } finally {
+      busy = false; $('scan').disabled = false;
+    }
+  });
+
+  // --- Start ---
+  (async () => {
+    try {
+      const [ctx, presets, info] = await Promise.all([
+        fetch('../api/v1/context').then(json),
+        fetch('../addon-api/presets').then(json),
+        fetch('../addon-api/info').then(json).catch(() => ({}))
+      ]);
+      context = ctx; store = presets;
+      $('fax-link').hidden = !info.faxSend;
+      if (!context.devices || !context.devices.length) { msg('Kein Scanner gefunden. In der Scan-Oberfläche das Gerät neu suchen lassen.', 'err'); return; }
+      fill($('device'), context.devices.map(d => ({ value: d.id, text: d.name || d.id })), context.devices[0].id);
+      const wanted = new URLSearchParams(location.search).get('preset') || store.defaultId;
+      if (store.presets.some(p => p.id === wanted)) select(wanted); else { showDevice(null); renderPresets(); }
+    } catch (e) { msg(`Laden fehlgeschlagen: ${e.message}`, 'err'); }
+  })();
+})();
+</script>
+</body>
+</html>

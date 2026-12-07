@@ -27,6 +27,13 @@ const LOG_FILE = path.join(FAX_DIR, 'fax-log.jsonl');
 const RECEIVED_DIR = path.join(FAX_DIR, 'received');
 const RX_STATUS_FILE = path.join(FAX_DIR, 'rx-status.json');
 const RECEIVED_NAME = /^fax_empfangen_[A-Za-z0-9_+-]+\.pdf$/;
+// Verlauf: Kopie jedes gesendeten Faxes (die letzten FAX_HISTORY_KEEP Stueck).
+const SENT_DIR = path.join(FAX_DIR, 'sent');
+const SENT_NAME = /^fax_gesendet_[0-9_-]+\.pdf$/;
+function historyKeep() {
+  const keep = Number(process.env.FAX_HISTORY_KEEP || 50);
+  return Number.isInteger(keep) && keep >= 0 && keep <= 1000 ? keep : 50;
+}
 const sendEnabled = () => process.env.FAX_ENABLE === 'true';
 const receiveEnabled = () => process.env.FAX_RX_ENABLE === 'true';
 const printerEnabled = () => sendEnabled() && process.env.FAX_PRINTER_ENABLE === 'true';
@@ -259,6 +266,20 @@ function register(app, express, getOutputDir) {
     return fsSync.createReadStream(file).pipe(res);
   });
 
+  app.get('/fax-api/sent/:name', async (req, res) => {
+    const name = String(req.params.name || '');
+    if (!SENT_NAME.test(name)) {
+      return send(res, 400, { error: 'Ungueltiger Dateiname' });
+    }
+    const file = path.join(SENT_DIR, name);
+    if (!fsSync.existsSync(file)) {
+      return send(res, 404, { error: 'Datei nicht mehr im Verlauf' });
+    }
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `inline; filename="${name}"`);
+    return fsSync.createReadStream(file).pipe(res);
+  });
+
   app.get('/fax-api/waiting/:id/pdf', async (req, res) => {
     const id = String(req.params.id || '');
     const item = await readWaiting(id);
@@ -394,6 +415,24 @@ function register(app, express, getOutputDir) {
   });
 }
 
+/** Legt eine Kopie fuer den Verlauf ab und loescht die aeltesten ueber historyKeep(). */
+async function archiveSent(file, name) {
+  if (historyKeep() === 0) {
+    return '';
+  }
+  try {
+    await copyAtomic(file, SENT_DIR, name);
+    const names = (await fs.readdir(SENT_DIR)).filter(n => SENT_NAME.test(n)).sort();
+    for (const old of names.slice(0, Math.max(0, names.length - historyKeep()))) {
+      await fs.rm(path.join(SENT_DIR, old), { force: true });
+    }
+    return name;
+  } catch (error) {
+    console.error(`[fax] Verlaufskopie fehlgeschlagen: ${error.message}`);
+    return '';
+  }
+}
+
 function canSendNow() {
   return !sending && Date.now() - lastSend >= MIN_SEND_INTERVAL_MS;
 }
@@ -416,16 +455,17 @@ async function performSend(entry) {
     lastSend = Date.now();
     const jobInfo = `${stdout}${stderr}`.trim();
     let copied = '';
+    const copyName = `fax_gesendet_${timestamp()}_${entry.number}.pdf`;
     const copyTo = process.env.COPY_SCANS_TO;
     if (copyTo) {
-      const copyName = `fax_gesendet_${timestamp()}_${entry.number}.pdf`;
       try {
         copied = await copyAtomic(entry.file, copyTo, copyName);
       } catch (error) {
         await appendLog({ event: 'copy-error', number: entry.number, message: error.message });
       }
     }
-    await appendLog({ event: 'sent', number: entry.number, pages: entry.pages, source: entry.source, job: jobInfo, copied });
+    const archive = await archiveSent(entry.file, copyName);
+    await appendLog({ event: 'sent', number: entry.number, pages: entry.pages, source: entry.source, job: jobInfo, copied, archive });
     return { jobInfo, copied };
   } catch (error) {
     await appendLog({ event: 'send-error', number: entry.number, pages: entry.pages, source: entry.source, message: error.message });

@@ -1,5 +1,5 @@
 'use strict';
-// Aufruf: node --test scanservjs/tests/
+// Aufruf: node --test scanservjs/tests/*.test.js
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('path');

@@ -38,6 +38,7 @@ COPY config.local.js /etc/scanservjs/config.local.js
 COPY brother-skey /opt/scanservjs-brother-skey
 COPY paperless /opt/scanservjs-paperless
 COPY fax /opt/scanservjs-fax
+COPY web /opt/scanservjs-web
 COPY ui /opt/scanservjs-theme
 COPY scripts /opt/scanservjs-liteparse/scripts
 COPY liteparse.config.json /opt/scanservjs-liteparse/liteparse.config.json
