@@ -164,3 +164,24 @@ configuration:
   history_keep:
     name: "History: faxes kept"
     description: "Number of sent and received faxes kept as PDF in /data/fax for the history (0 to 1000, default 50). The copy to copy_scans_to is independent."
+  scan_printer_enable:
+    name: Scan printer HA-Scan
+    description: "Offers the printer 'HA-Scan' in the LAN (AirPrint/IPP Everywhere, driverless). It never prints: every job is stored like a scan (scanservjs files, history, optionally copy_scans_to). Settings via keywords in the document name, e.g. 'Invoice OCR Gray 300dpi'. Default: off."
+  scan_printer_port:
+    name: Scan printer port
+    description: "IPP port of HA-Scan in the LAN. Default: 631. If HA-Fax is on, its port (fax_printer_port) is used; both share one CUPS."
+  scan_printer_format:
+    name: Scan printer format
+    description: "Default result: pdf, pdf_ocr (searchable, ocr_lang), pdf_sheets (one PDF per page), jpg or original (PDF unchanged). Keywords in the name: PDF, OCR, Einzelblatt, JPG, Original. Default: pdf."
+  scan_printer_mode:
+    name: Scan printer colour
+    description: "auto (as chosen in the print dialog, otherwise colour), color, gray or lineart (black and white). Keywords: Color/Farbe, Gray/Grau, SW/Lineart. Default: auto."
+  scan_printer_resolution:
+    name: Scan printer resolution (dpi)
+    description: "Rasterisation resolution like a scan (75 to 600, rounded to 75, 100, 150, 200, 300, 400 or 600). Keyword e.g. 150dpi. Default: 300."
+  scan_printer_copy_to_target:
+    name: Scan printer copy to copy_scans_to
+    description: "Also copy the result to copy_scans_to (Paperless), like a scan. Keywords: Paperless, NoPaperless. Default: on."
+  scan_printer_host_ip:
+    name: Scan printer own IP (optional)
+    description: "Empty = automatic (or fax_printer_host_ip). IP under which LAN devices reach the HA host."

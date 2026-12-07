@@ -804,7 +804,7 @@ CUPS_SOCKET="/run/cups/cups.sock"
 
 write_cupsd_conf() {
   mkdir -p /etc/cups /run/cups /var/spool/cups /var/log/cups /var/cache/cups
-  if [[ -n "${FAX_PRINTER_PORT}" ]]; then
+  if [[ -n "${CUPS_NET_PORT}" ]]; then
     write_cupsd_conf_printer
   else
     write_cupsd_conf_local
@@ -815,14 +815,15 @@ write_cupsd_conf() {
   fi
 }
 
-# Mit fax_printer_enable: zusaetzlich TCP-Port fuer die Warteschlange HA-Fax.
-# Zugriff nur aus lokalen Netzen (@LOCAL), BRFAX und alle Verwaltungsaktionen
-# nur ueber den Unix-Socket (localhost). Bekanntgabe per mDNS macht fax-mdns.py.
+# Mit fax_printer_enable oder scan_printer_enable: zusaetzlich EIN TCP-Port fuer
+# die Warteschlangen HA-Fax und HA-Scan. Zugriff nur aus lokalen Netzen (@LOCAL),
+# BRFAX und alle Verwaltungsaktionen nur ueber den Unix-Socket (localhost).
+# Bekanntgabe per mDNS macht fax-mdns.py.
 write_cupsd_conf_printer() {
   cat > /etc/cups/cupsd.conf <<CUPSCONF
-# Addon scanservjs: Unix-Socket + Netzwerkdrucker HA-Fax (nur LAN).
+# Addon scanservjs: Unix-Socket + Netzwerkdrucker HA-Fax/HA-Scan (nur LAN).
 Listen ${CUPS_SOCKET}
-Port ${FAX_PRINTER_PORT}
+Port ${CUPS_NET_PORT}
 ServerAlias *
 DefaultEncryption Never
 Browsing Off
@@ -908,7 +909,7 @@ cupsd_running() {
 
 start_cupsd() {
   if ! command -v cupsd >/dev/null 2>&1; then
-    err "cupsd fehlt im Image - Fax nicht verfuegbar"
+    err "cupsd fehlt im Image - Fax und HA-Scan nicht verfuegbar"
     return 1
   fi
   write_cupsd_conf
@@ -918,8 +919,8 @@ start_cupsd() {
   local _try
   for _try in 1 2 3 4 5 6 7 8 9 10; do
     if lpstat -r >/dev/null 2>&1; then
-      if [[ -n "${FAX_PRINTER_PORT}" ]]; then
-        log "CUPS laeuft (Socket ${CUPS_SOCKET}, Netzwerkdrucker auf Port ${FAX_PRINTER_PORT}, nur LAN)"
+      if [[ -n "${CUPS_NET_PORT}" ]]; then
+        log "CUPS laeuft (Socket ${CUPS_SOCKET}, Netzwerkdrucker auf Port ${CUPS_NET_PORT}, nur LAN)"
       else
         log "CUPS laeuft (Socket ${CUPS_SOCKET}, kein Netzwerk-Port)"
       fi
@@ -1090,23 +1091,24 @@ apply_ui_theme() {
 # nicht selbst: das Backend faxinbox legt den Auftrag als PDF fuer das
 # Fax-Modul ab (Nummer im Titel -> senden, sonst Wartebereich).
 FAX_PRINTER_QUEUE="HA-Fax"
-FAX_PRINTER_PORT=""
+# Gemeinsamer IPP-Port von HA-Fax und HA-Scan (leer = kein Netzwerk-Port).
+CUPS_NET_PORT=""
 FAX_MDNS_PID=""
 
-# Prueft, ob der Port frei ist, und setzt FAX_PRINTER_PORT (vor start_cupsd).
-prepare_fax_printer() {
-  local port
-  port="$(opt '.fax_printer_port // 631')"
+# Prueft, ob der Port frei ist, und setzt CUPS_NET_PORT (vor start_cupsd).
+# $1: Port, $2: Name der Option fuer die Meldung.
+prepare_net_port() {
+  local port="$1" option="$2"
   if [[ ! "$port" =~ ^[0-9]+$ ]] || (( port < 1 || port > 65535 )); then
-    err "fax_printer_port '${port}' ungueltig - Fax-Drucker nicht aktiv"
+    err "${option} '${port}' ungueltig - Netzwerkdrucker nicht aktiv"
     return 1
   fi
   local ss_out
   if ss_out="$(ss -Hltn "sport = :${port}" 2>/dev/null)" && grep -q . <<<"$ss_out"; then
-    err "Port ${port} ist schon belegt (anderer CUPS?) - Fax-Drucker nicht aktiv. Anderen fax_printer_port waehlen."
+    err "Port ${port} ist schon belegt (anderer CUPS?) - Netzwerkdrucker nicht aktiv. Anderen ${option} waehlen."
     return 1
   fi
-  FAX_PRINTER_PORT="$port"
+  CUPS_NET_PORT="$port"
 }
 
 setup_fax_printer() {
@@ -1121,16 +1123,39 @@ setup_fax_printer() {
     err "Warteschlange ${FAX_PRINTER_QUEUE} nicht angelegt"
     return 1
   fi
-  log "Fax-Drucker ${FAX_PRINTER_QUEUE} bereit: ipp://<HA-IP>:${FAX_PRINTER_PORT}/printers/${FAX_PRINTER_QUEUE}"
+  log "Fax-Drucker ${FAX_PRINTER_QUEUE} bereit: ipp://<HA-IP>:${CUPS_NET_PORT}/printers/${FAX_PRINTER_QUEUE}"
 }
 
-start_fax_mdns() {
-  local ip="$1" host_ip
+# --- Scan-Drucker HA-Scan (Option scan_printer_enable) --------------------------
+# Netzwerkdrucker im LAN, der nie druckt: das Backend scaninbox legt den Auftrag
+# als PDF ab, scan-printer.js (im scanservjs-Prozess) behandelt ihn wie einen
+# Scan (Pipeline, Ausgabeordner, copy_scans_to, Verlauf, HA-Ereignis).
+SCAN_PRINTER_QUEUE="HA-Scan"
+SCAN_PRINTER_DIR="/data/scanprinter"
+
+setup_scan_printer() {
+  install -m 0700 /opt/scanservjs-scanprinter/scaninbox /usr/lib/cups/backend/scaninbox || { err "Backend scaninbox nicht installiert"; return 1; }
+  mkdir -p "${SCAN_PRINTER_DIR}/inbox"
+  rm -f "${SCAN_PRINTER_DIR}/inbox/".*.part 2>/dev/null || true
+  if ! lpadmin -p "${SCAN_PRINTER_QUEUE}" -v "scaninbox:/" -P /opt/scanservjs-scanprinter/ha-scan.ppd -E \
+      -D "Druckt nicht - Ablage wie ein Scan (scanservjs). Optionen im Dokumentnamen, z. B. OCR, Grau, 300dpi" -L "Home Assistant" \
+      -o printer-is-shared=true -o printer-error-policy=abort-job; then
+    err "Warteschlange ${SCAN_PRINTER_QUEUE} nicht angelegt"
+    return 1
+  fi
+  log "Scan-Drucker ${SCAN_PRINTER_QUEUE} bereit: ipp://<HA-IP>:${CUPS_NET_PORT}/printers/${SCAN_PRINTER_QUEUE}"
+}
+
+# $1: Brother-IP (nur fuer die Routenwahl), $2: Komma-Liste der Warteschlangen.
+start_printer_mdns() {
+  local ip="$1" queues="$2" host_ip
   host_ip="$(opt '.fax_printer_host_ip // ""')"
-  export FAX_MDNS_PORT="${FAX_PRINTER_PORT}" FAX_MDNS_QUEUE="${FAX_PRINTER_QUEUE}" FAX_MDNS_HOST_IP="${host_ip}" FAX_MDNS_ROUTE_TO="${ip}"
+  is_set "$host_ip" || host_ip="$(opt '.scan_printer_host_ip // ""')"
+  is_set "$host_ip" || host_ip=""
+  export FAX_MDNS_PORT="${CUPS_NET_PORT}" FAX_MDNS_QUEUES="${queues}" FAX_MDNS_HOST_IP="${host_ip}" FAX_MDNS_ROUTE_TO="${ip}" SCAN_PRINTER_DIR
   python3 /opt/scanservjs-fax/fax-mdns.py &
   FAX_MDNS_PID=$!
-  log "Fax-Drucker per mDNS bekanntgegeben (PID ${FAX_MDNS_PID})"
+  log "Netzwerkdrucker ${queues} per mDNS bekanntgegeben (PID ${FAX_MDNS_PID})"
 }
 
 # --- Fax empfangen (Option fax_receive_enable) --------------------------------
@@ -1246,6 +1271,13 @@ main() {
   # Addon-Slug fuer den Link in HA-Benachrichtigungen (Hostname 1234abcd-scanservjs).
   FAX_ADDON_SLUG="$(hostname 2>/dev/null | sed 's/-/_/')"
   export FAX_ENABLE FAX_RX_ENABLE FAX_PRINTER_ENABLE FAX_PRINT_WAIT_HOURS FAX_ADDON_SLUG FAX_DATA_DIR FAX_QUEUE
+  # Scan-Drucker HA-Scan (Optionen scan_printer_*), ausgewertet in scan-printer.js.
+  SCAN_PRINTER_ENABLE="$(opt 'if .scan_printer_enable == null then false else .scan_printer_enable end')"
+  SCAN_PRINTER_FORMAT="$(opt '.scan_printer_format // "pdf"')"
+  SCAN_PRINTER_MODE="$(opt '.scan_printer_mode // "auto"')"
+  SCAN_PRINTER_RESOLUTION="$(opt '.scan_printer_resolution // 300')"
+  SCAN_PRINTER_COPY_TO_TARGET="$(opt 'if .scan_printer_copy_to_target == null then true else .scan_printer_copy_to_target end')"
+  export SCAN_PRINTER_FORMAT SCAN_PRINTER_MODE SCAN_PRINTER_RESOLUTION SCAN_PRINTER_COPY_TO_TARGET SCAN_PRINTER_DIR
   # Home-Assistant-Anbindung (Ereignisse/Sensoren) und Verlauf (Optionen ha_integration,
   # fax_receive_notify, history_keep). FAX_RX_KEEP: aufbewahrte empfangene Faxe.
   HA_INTEGRATION="$(opt 'if .ha_integration == null then true else .ha_integration end')"
@@ -1414,27 +1446,48 @@ main() {
 
   log "Nutze scanservjs App-Verzeichnis: ${app_dir}"
 
+  if [[ "${FAX_ENABLE}" != "true" && "${FAX_PRINTER_ENABLE}" == "true" ]]; then
+    err "fax_printer_enable braucht fax_enable - Fax-Drucker nicht aktiv"
+    FAX_PRINTER_ENABLE="false"
+  fi
+  # Ein gemeinsamer IPP-Port fuer HA-Fax und HA-Scan. Ist HA-Fax an, gilt fax_printer_port.
+  if [[ "${FAX_PRINTER_ENABLE}" == "true" ]]; then
+    if ! prepare_net_port "$(opt '.fax_printer_port // 631')" "fax_printer_port"; then
+      FAX_PRINTER_ENABLE="false"
+      SCAN_PRINTER_ENABLE="false"
+    fi
+    local scan_port
+    scan_port="$(opt '.scan_printer_port // 631')"
+    if [[ "${SCAN_PRINTER_ENABLE}" == "true" && -n "${CUPS_NET_PORT}" && "${scan_port}" != "${CUPS_NET_PORT}" ]]; then
+      warn "scan_printer_port ${scan_port} ignoriert: HA-Scan nutzt den Port von HA-Fax (${CUPS_NET_PORT})"
+    fi
+  elif [[ "${SCAN_PRINTER_ENABLE}" == "true" ]]; then
+    prepare_net_port "$(opt '.scan_printer_port // 631')" "scan_printer_port" || SCAN_PRINTER_ENABLE="false"
+  fi
   if [[ "${FAX_ENABLE}" == "true" ]]; then
     log "Fax senden aktiviert"
-    if [[ "${FAX_PRINTER_ENABLE}" == "true" ]]; then
-      prepare_fax_printer || FAX_PRINTER_ENABLE="false"
-    fi
     if ! setup_fax "$(opt '.brother_scanner_ip // ""')"; then
       err "Fax-Einrichtung fehlgeschlagen - Fax-Seite zeigt den Fehler, scanservjs startet trotzdem"
       FAX_PRINTER_ENABLE="false"
     fi
     if [[ "${FAX_PRINTER_ENABLE}" == "true" ]]; then
-      if setup_fax_printer; then
-        start_fax_mdns "$(opt '.brother_scanner_ip // ""')"
-      else
-        FAX_PRINTER_ENABLE="false"
-      fi
+      setup_fax_printer || FAX_PRINTER_ENABLE="false"
     fi
-  elif [[ "${FAX_PRINTER_ENABLE}" == "true" ]]; then
-    err "fax_printer_enable braucht fax_enable - Fax-Drucker nicht aktiv"
-    FAX_PRINTER_ENABLE="false"
   fi
-  export FAX_PRINTER_ENABLE
+  if [[ "${SCAN_PRINTER_ENABLE}" == "true" ]]; then
+    log "Scan-Drucker HA-Scan aktiviert (Format ${SCAN_PRINTER_FORMAT}, Farbe ${SCAN_PRINTER_MODE}, ${SCAN_PRINTER_RESOLUTION} dpi, Kopie nach copy_scans_to: ${SCAN_PRINTER_COPY_TO_TARGET})"
+    if ! { start_cupsd && setup_scan_printer; }; then
+      err "Scan-Drucker HA-Scan nicht eingerichtet - scanservjs startet trotzdem"
+      SCAN_PRINTER_ENABLE="false"
+    fi
+  fi
+  local mdns_queues=""
+  [[ "${FAX_PRINTER_ENABLE}" == "true" ]] && mdns_queues="${FAX_PRINTER_QUEUE}"
+  [[ "${SCAN_PRINTER_ENABLE}" == "true" ]] && mdns_queues="${mdns_queues:+${mdns_queues},}${SCAN_PRINTER_QUEUE}"
+  if [[ -n "${mdns_queues}" ]]; then
+    start_printer_mdns "$(opt '.brother_scanner_ip // ""')" "${mdns_queues}"
+  fi
+  export FAX_PRINTER_ENABLE SCAN_PRINTER_ENABLE
   if [[ "${FAX_RX_ENABLE}" == "true" ]]; then
     log "Fax empfangen aktiviert"
     start_fax_receiver "$(opt '.brother_scanner_ip // ""')" || true

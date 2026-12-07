@@ -69,6 +69,22 @@ test('recordScan schreibt den Verlauf und meldet Ereignis und Sensor an HA', asy
   assert.equal(sensor.body.attributes.device_class, 'timestamp');
 });
 
+test('recordScan fuer HA-Scan: Quelle und Dokumentname in Verlauf und Ereignis', async () => {
+  const file = path.join(tmp, 'scan_2_Rechnung.pdf');
+  fs.writeFileSync(file, 'x');
+  calls.length = 0;
+  await api.recordScan({ name: 'scan_2_Rechnung.pdf', fullname: file }, '', { source: 'HA-Scan', title: 'Rechnung OCR' });
+  for (let i = 0; i < 50 && calls.length < 2; i++) await new Promise(r => setTimeout(r, 20));
+  const lines = fs.readFileSync(path.join(tmp, 'scan-history.jsonl'), 'utf8').trim().split('\n');
+  const entry = JSON.parse(lines[lines.length - 1]);
+  assert.equal(entry.source, 'HA-Scan');
+  assert.equal(entry.preset, 'HA-Scan');
+  assert.equal(entry.title, 'Rechnung OCR');
+  const event = calls.find(c => c.path === '/events/scanservjs_scan_completed');
+  assert.equal(event.body.source, 'HA-Scan');
+  assert.equal(event.body.title, 'Rechnung OCR');
+});
+
 test('Fax-Protokoll: neues Fax -> Ereignis, Sensor, Benachrichtigung; beim Start nur Sensor', async () => {
   fs.mkdirSync(process.env.FAX_DATA_DIR, { recursive: true });
   const log = path.join(process.env.FAX_DATA_DIR, 'fax-log.jsonl');

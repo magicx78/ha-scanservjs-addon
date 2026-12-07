@@ -9,7 +9,7 @@
 
 <p align="center">
   <a href="https://github.com/magicx78/ha-scanservjs-addon/releases/latest"><img src="https://img.shields.io/github/v/release/magicx78/ha-scanservjs-addon?label=RELEASE&amp;color=aaff00&amp;labelColor=060412" alt="Aktueller Release"></a>
-  <a href="scanservjs/config.yaml"><img src="https://img.shields.io/badge/ADD--ON-1.9.0-aaff00?labelColor=060412" alt="Add-on-Version 1.9.0"></a>
+  <a href="scanservjs/config.yaml"><img src="https://img.shields.io/badge/ADD--ON-1.10.0-aaff00?labelColor=060412" alt="Add-on-Version 1.10.0"></a>
   <a href="https://github.com/magicx78/ha-scanservjs-addon/actions/workflows/build.yml"><img src="https://img.shields.io/github/actions/workflow/status/magicx78/ha-scanservjs-addon/build.yml?branch=main&amp;label=BUILD&amp;labelColor=060412&amp;color=00ffaa" alt="Build"></a>
   <a href="https://github.com/magicx78/ha-scanservjs-addon/issues"><img src="https://img.shields.io/badge/COMMUNITY-WELCOME-ff0088?labelColor=060412" alt="Community willkommen"></a>
 </p>
@@ -30,7 +30,7 @@
 
 ## `01 /` Auf einen Blick
 
-Dieses Repository ist ein **Home-Assistant-Add-on-Repository**. Das Haupt-Add-on **scanservjs Scan Server** (Version 1.9.0) bringt [scanservjs](https://github.com/sbs20/scanservjs) für SANE-kompatible Scanner nach Home Assistant, mit Ingress-Zugriff, reproduzierbarem Docker-Build und optionaler Brother-Unterstützung.
+Dieses Repository ist ein **Home-Assistant-Add-on-Repository**. Das Haupt-Add-on **scanservjs Scan Server** (Version 1.10.0) bringt [scanservjs](https://github.com/sbs20/scanservjs) für SANE-kompatible Scanner nach Home Assistant, mit Ingress-Zugriff, reproduzierbarem Docker-Build und optionaler Brother-Unterstützung.
 
 | | Was dich erwartet |
 | :--- | :--- |
@@ -41,6 +41,7 @@ Dieses Repository ist ein **Home-Assistant-Add-on-Repository**. Das Haupt-Add-on
 | 📠 **Fax senden** | Über den Brother-MFC, mit Rufnummernprüfung und Bestätigung (ab 1.5.0, optional). |
 | 📥 **Fax empfangen** | Als „PC-Fax Receive“-Client, Ablage als PDF (ab 1.6.0, optional). |
 | 🖨️ **Fax als Netzwerkdrucker** | Drucker „HA-Fax“ per AirPrint/IPP im LAN (ab 1.7.0, optional). |
+| 🖨️ **Drucker „HA-Scan“** | Druckt nicht, sondern legt jeden Auftrag wie einen Scan ab, mit PDF/OCR/Einzelblatt/JPG, Auflösung und Farbe (ab 1.10.0, optional). |
 | 📱 **Schnellscan** | Scannen vom Handy oder PC mit denselben Einstellungen wie die Oberfläche und gespeicherten Voreinstellungen (ab 1.9.0). |
 | 🗂️ **Verlauf** | Scan-Liste sowie gesendete und empfangene Faxe mit PDF-Links (ab 1.9.0). |
 | 🏠 **Home Assistant** | Ereignisse und Sensoren für Scans und Faxe, Benachrichtigung bei Fax-Empfang, Blueprint fürs Handy (ab 1.9.0). |
@@ -81,6 +82,10 @@ Mit `fax_receive_enable: true` meldet sich das Add-on per SNMP als „PC-Fax Rec
 
 Mit `fax_printer_enable: true` (braucht `fax_enable`) erscheint im LAN der Drucker **HA-Fax** (IPP Everywhere/AirPrint, keine Treiber nötig, Bekanntgabe per mDNS). Er sendet nie von selbst: Steht im Dokumentnamen `Fax <Nummer>`, wird genau einmal gesendet; sonst wartet der Auftrag unter **Wartende Faxe** auf deine Bestätigung. Zugriff nur aus lokalen Netzen.
 
+### 🖨️ Drucker „HA-Scan“: drucken statt scannen (ab 1.10.0, optional)
+
+Mit `scan_printer_enable: true` erscheint im LAN ein zweiter Drucker **HA-Scan** (IPP Everywhere/AirPrint, keine Treiber, Bekanntgabe per mDNS, derselbe CUPS und Port wie HA-Fax). Er druckt nie: Jeder Auftrag landet wie ein Scan in der scanservjs-Dateiliste, im Verlauf, als Ereignis `scanservjs_scan_completed` in Home Assistant und auf Wunsch in `copy_scans_to` (Paperless). Er nutzt dieselben Pipelines wie die Oberfläche: PDF, PDF mit OCR, PDF-Einzelblätter, JPG oder das Original-PDF, dazu Auflösung und Farbe/Grau/Schwarzweiß. Vorgaben stehen in den Optionen `scan_printer_*`, pro Auftrag reichen Schlüsselwörter im Dokumentnamen, z. B. `Rechnung OCR Grau 300dpi`. Details in [`DOCS.md`](scanservjs/DOCS.md#netzwerkdrucker-ha-scan-ab-1100-scan_printer_enable-aus), Test nach dem Update: [`docs/ha-scan-testanleitung.md`](docs/ha-scan-testanleitung.md).
+
 ### 📱 Schnellscan, Scanvorschau und Verlauf (ab 1.9.0)
 
 Unten rechts in der Oberfläche sitzt eine Knopfleiste: **Vorschau an/aus** blendet die Scanvorschau aus (praktisch auf dem Handy, je Browser gemerkt), **Schnellscan** öffnet eine handytaugliche Scan-Seite mit denselben Feldern wie die Oberfläche (Gerät, Quelle, Auflösung, Modus, Mehrseitig, Filter, Format) und **Voreinstellungen**, die auf Handy und PC gleich sind. **Verlauf** zeigt alle Scans sowie gesendete und empfangene Faxe mit PDF-Links. Voreinstellungen lassen sich auch ohne Browser starten, z. B. per `rest_command` aus einer Automation.
@@ -97,7 +102,7 @@ Mit `ha_integration` (Standard an) meldet das Add-on jeden Scan und jedes Fax al
 
 | Add-on | Version | Wofür |
 | :--- | :--- | :--- |
-| **scanservjs Scan Server** (`scanservjs`) | 1.9.0 | Das Haupt-Add-on, ohne KI. |
+| **scanservjs Scan Server** (`scanservjs`) | 1.10.0 | Das Haupt-Add-on, ohne KI. |
 | **scanservjs + KI (Paperless-AI)** (`scanservjs_ai`) | 2.7.1 | Scanner-Web-UI mit automatischer Klassifikation per Claude (Titel, Tags, Korrespondenten für Paperless-ngx). Eigener Stand, ohne die Fax-, Design- und Verlaufsfunktionen von 1.5.0 bis 1.9.0. |
 | **scanservjs RAG Dokumentensuche** (`scanservjs-rag`) | 1.0.25 | Lokale KI-Dokumentensuche mit Ollama und ChromaDB. |
 | **Paperless-AI** (Ordner `paperless-ai/`) | – | Kein Add-on, sondern ein Post-Consumption-Script für Paperless-ngx; siehe [`paperless-ai/README.md`](paperless-ai/README.md). |
@@ -137,6 +142,7 @@ Meine Umgebung:
 - Scanner: <Hersteller/Modell>, angeschlossen per <USB | Netzwerk, IP <IP>>
 - Brother-MFC mit Faxleitung: <ja/nein>; falls ja: Fax senden <ja/nein>,
   Fax empfangen <ja/nein>, Netzwerkdrucker "HA-Fax" <ja/nein>
+- Drucker "HA-Scan" (Drucken wird wie ein Scan abgelegt): <ja/nein>
 - Paperless-ngx Consume-Ordner: <z. B. /share/paperless/consume oder keiner>
 - Benachrichtigung bei Fax-Empfang aufs Handy: <ja/nein, Name des Handys>
 
@@ -164,9 +170,9 @@ Der Assistent soll jede Änderung vorher zeigen; Treiber-Lizenz (EULA), Passwör
 ## `04 /` Projektstand
 
 > [!NOTE]
-> **Aktiv in Entwicklung.** Das Haupt-Add-on steht bei Version 1.9.0, die Repository-Releases bei v2.7.0 (siehe [Änderungsprotokoll](CHANGELOG.md)).
+> **Aktiv in Entwicklung.** Das Haupt-Add-on steht bei Version 1.10.0, die Repository-Releases bei v2.7.0 (siehe [Änderungsprotokoll](CHANGELOG.md)).
 
-**Bereits umgesetzt:** Scan-Weboberfläche, Paperless-Weiterleitung ohne ZIP, Einzelblatt-Stapel, Brother-Gerätetasten, Fax senden, Fax empfangen, Fax als Netzwerkdrucker, das Design „IoT OWL“, Schnellscan mit Voreinstellungen, Scanvorschau an/aus, Verlauf für Scans und Faxe sowie Ereignisse und Sensoren in Home Assistant.
+**Bereits umgesetzt:** Scan-Weboberfläche, Paperless-Weiterleitung ohne ZIP, Einzelblatt-Stapel, Brother-Gerätetasten, Fax senden, Fax empfangen, Fax als Netzwerkdrucker, der Drucker „HA-Scan“ (Drucken als Scan), das Design „IoT OWL“, Schnellscan mit Voreinstellungen, Scanvorschau an/aus, Verlauf für Scans und Faxe sowie Ereignisse und Sensoren in Home Assistant.
 
 **Bekannte Grenzen:**
 

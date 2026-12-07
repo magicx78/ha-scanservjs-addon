@@ -1,5 +1,5 @@
 ﻿name: "scanservjs Scan Server"
-version: "1.9.0"
+version: "1.10.0"
 slug: "scanservjs"
 description: "scanservjs Web-UI fuer Scanner (SANE) - optional mit Brother brscan4 Auto-Install und MFC-L2700DW Netzwerk-Registrierung."
 url: "https://github.com/magicx78/ha-scanservjs-addon"
@@ -88,6 +88,12 @@ options:
   fax_receive_notify: true
   ha_integration: true
   history_keep: 50
+  scan_printer_enable: false
+  scan_printer_port: 631
+  scan_printer_format: pdf
+  scan_printer_mode: auto
+  scan_printer_resolution: 300
+  scan_printer_copy_to_target: true
 
 schema:
   saned_net_hosts: str?
@@ -146,3 +152,10 @@ schema:
   fax_receive_notify: bool?
   ha_integration: bool?
   history_keep: int(0,1000)?
+  scan_printer_enable: bool?
+  scan_printer_port: port?
+  scan_printer_format: list(pdf|pdf_ocr|pdf_sheets|jpg|original)?
+  scan_printer_mode: list(auto|color|gray|lineart)?
+  scan_printer_resolution: int(75,600)?
+  scan_printer_copy_to_target: bool?
+  scan_printer_host_ip: str?
