@@ -53,7 +53,7 @@ DATENFRESSER_CACHE_DIR = Path("/share/datenfresser/cache")
 # ---------------------------------------------------------------------------
 
 def load_config() -> dict:
-    cfg_path = SCRIPT_DIR.parent / "config.yaml"
+    cfg_path = SCRIPT_DIR / "config.yaml"  # schreibt run.sh (write_ai_config)
     try:
         with open(cfg_path, encoding="utf-8") as fh:
             cfg = yaml.safe_load(fh) or {}
@@ -95,15 +95,23 @@ def setup_logging() -> logging.Logger:
 # Hilfsfunktionen
 # ---------------------------------------------------------------------------
 
-def is_stable(path: Path, wait_secs: float = 2.0) -> bool:
-    """Prüft ob eine Datei vollständig geschrieben wurde (Größe stabil)."""
+def _size(path: Path) -> int:
     try:
-        size1 = path.stat().st_size
-        time.sleep(wait_secs)
-        size2 = path.stat().st_size
-        return size1 == size2 and size1 > 0
+        return path.stat().st_size
     except OSError:
-        return False
+        return 0
+
+
+def stable_files(paths: list, wait_secs: float = 2.0) -> set:
+    """Dateien, die vollständig geschrieben sind (Größe stabil und > 0).
+
+    Wartet einmal für alle Dateien zusammen, nicht einmal je Datei.
+    """
+    before = {path: _size(path) for path in paths}
+    if not before:
+        return set()
+    time.sleep(wait_secs)
+    return {path for path, size in before.items() if size > 0 and _size(path) == size}
 
 
 def has_text_layer(pdf_path: Path) -> bool:
@@ -306,7 +314,7 @@ def write_ki_status(filename: str, title: str, tags: list, konfidenz: float, kat
                 "konfidenz": konfidenz,
                 "kategorie": kategorie,
             },
-            "updated": time.strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "updated": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         }
         status_file = Path("/data/ki-status.json")
         status_file.write_text(json.dumps(status, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -318,7 +326,18 @@ def write_datenfresser_status(
     watch_dir: Path, dup_dir: Path, error_dir: Path, unsupported_dir: Path,
     last_doc: str = "", last_error: str = "",
 ) -> None:
-    """Schreibt Datenfresser-Status als JSON fuer HA-Sensoren."""
+    """Schreibt Datenfresser-Status als JSON fuer HA-Sensoren.
+
+    Ohne neues Dokument bleiben die letzten Angaben aus der Datei stehen.
+    """
+    if not last_doc or not last_error:
+        try:
+            previous = json.loads(STATUS_FILE.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            previous = {}
+        last_doc = last_doc or previous.get("last_document", "")
+        last_error = last_error or previous.get("last_error", "")
+
     def _count_files(d: Path) -> int:
         try:
             return sum(1 for f in d.iterdir() if f.is_file()) if d.exists() else 0
@@ -334,7 +353,7 @@ def write_datenfresser_status(
             "last_document": last_doc,
             "last_error": last_error,
             "running": True,
-            "updated": time.strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "updated": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         }
         STATUS_FILE.write_text(json.dumps(status, ensure_ascii=False, indent=2), encoding="utf-8")
     except Exception:
@@ -392,17 +411,17 @@ def watch_once(
     last_doc = ""
     last_error = ""
 
+    entries = [e for e in entries if not e.name.startswith(".") and e not in seen and e.is_file()]
+    stable = stable_files(entries)
+
     for entry in entries:
         try:
-            if not entry.is_file():
+            if entry not in stable:
+                logger.debug(f"{entry.name}: Datei noch nicht vollständig – warte")
                 continue
-            if entry.name.startswith("."):
-                continue  # Versteckte/temporaere Dateien immer ignorieren
 
             # Unsupported-Dateien erkennen und verschieben
             if entry.suffix.lower() not in SUPPORTED_EXTENSIONS:
-                if not is_stable(entry):
-                    continue
                 moved = move_to_dir(entry, unsupported_dir, logger)
                 if moved:
                     logger.warning(
@@ -415,14 +434,6 @@ def watch_once(
                             f"Datei {entry.name!r} hat ein nicht unterstuetztes Format "
                             f"({entry.suffix}) und wurde nach {unsupported_dir.name}/ verschoben."
                         )
-                continue
-
-            if entry in seen:
-                continue
-
-            # Stabilitäts-Check
-            if not is_stable(entry):
-                logger.debug(f"{entry.name}: Datei noch nicht vollständig – warte")
                 continue
 
             seen.add(entry)
@@ -509,17 +520,21 @@ def watch_once(
                         ocr_text = extract_text_from_pdf(out_file, logger)
                         if ocr_text and ocr_text.strip():
                             result = namer.classify(ocr_text[:5000])
-                            title = build_title(result)
-                            classif_json = {
-                                "filename": out_file.name,
-                                "titel": title,
-                                "kategorie": result.get("kategorie"),
-                                "tags": result.get("tags") or [],
-                                "firma": result.get("firma"),
-                                "person": result.get("person"),
-                                "datum": result.get("datum"),
-                                "konfidenz": result.get("konfidenz"),
-                            }
+                            if "KI-Fehler" in (result.get("tags") or []):
+                                # Nichts ablegen: auto_consume.py versucht es spaeter selbst.
+                                logger.warning(f"{out_file.name}: KI-Klassifikation fehlgeschlagen")
+                            else:
+                                classif_json = {
+                                    "filename": out_file.name,
+                                    "titel": build_title(result),
+                                    "kategorie": result.get("kategorie"),
+                                    "beschreibung": result.get("beschreibung"),
+                                    "tags": result.get("tags") or [],
+                                    "firma": result.get("firma"),
+                                    "person": result.get("person"),
+                                    "datum": result.get("datum"),
+                                    "konfidenz": result.get("konfidenz"),
+                                }
                         else:
                             logger.debug(f"{out_file.name}: Kein OCR-Text für Klassifikation")
 
@@ -566,6 +581,7 @@ def watch_once(
 def main() -> None:
     # Lock-File: verhindert parallele Datenfresser-Instanzen
     lock_fh = None
+    notifier = None
     try:
         lock_fh = open(LOCK_FILE, "w")
         fcntl.flock(lock_fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -673,8 +689,7 @@ def main() -> None:
                 time.sleep(min(poll_secs * 2, 60))
 
     except Exception as exc:
-        if lock_fh:
-            logger.critical(f"Kritischer Fehler: {exc}", exc_info=True)
+        logging.getLogger("datenfresser").critical(f"Kritischer Fehler: {exc}", exc_info=True)
         sys.exit(1)
 
     finally:

@@ -292,8 +292,14 @@ class ClaudeNamer:
 
         self._normalize(result)
 
-        # Cache speichern
-        if self.cache and input_hash:
+        # Nur eine Haelfte hat geklappt: als KI-Fehler kennzeichnen und nicht
+        # cachen, sonst bliebe das halbe Ergebnis 24 h stehen.
+        complete = bool(tags_result) and bool(filename_result)
+        if not complete:
+            result["konfidenz"] = 0.0
+            result["tags"] = [t for t in result["tags"] if t != "KI-Fehler"][:9] + ["KI-Fehler"]
+
+        if self.cache and input_hash and complete:
             self.cache.set(input_hash, result, ttl_seconds=self.cache_ttl)
 
         return result
@@ -387,8 +393,8 @@ class ClaudeNamer:
         result["tags"] = [str(t) for t in result["tags"] if t][:10]
 
         try:
-            result["konfidenz"] = float(result.get("konfidenz") or 0.5)
-        except (TypeError, ValueError):
+            result["konfidenz"] = float(result["konfidenz"])
+        except (KeyError, TypeError, ValueError):
             result["konfidenz"] = 0.5
 
         result.setdefault("datum", "0000-00-00")

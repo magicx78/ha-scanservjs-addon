@@ -2,9 +2,10 @@
 set -euo pipefail
 
 CONFIG_PATH="/data/options.json"
+BROTHER_DEB_CACHE_DIR="/data/brother-cache"
 DELIMITER="${DELIMITER:-;}"
 APP_DIR="${APP_DIR:-}"
-RUNTIME_REVISION="2026-11-30-r36"
+RUNTIME_REVISION="2026-12-28-r38"
 AI_SCRIPTS_DIR="/opt/paperless-ai"
 AI_CONFIG_FILE="${AI_SCRIPTS_DIR}/config.yaml"
 PROMPT_DIR="/share/scanservjs-ai"
@@ -66,9 +67,19 @@ log_cmd_output_timeout() {
   fi
 }
 
+# Alle Addon-Optionen einmal einlesen (ein jq-Aufruf statt einem je Option).
+declare -gA OPTIONS=()
+load_options() {
+  local assignments
+  assignments="$(jq -r 'to_entries[] | select(.value != null) | @sh "OPTIONS[\(.key)]=\(.value | tostring)"' "${CONFIG_PATH}")" || return 1
+  OPTIONS=()
+  eval "${assignments}"
+}
+
+# opt <name> [standard]: Wert der Option. Der Standard gilt nur, wenn die Option
+# fehlt (oder null ist); ein gesetztes false bleibt false.
 opt() {
-  local query="$1"
-  jq -r "${query}" "${CONFIG_PATH}"
+  printf '%s\n' "${OPTIONS[$1]-${2:-}}"
 }
 
 yaml_escape() {
@@ -202,7 +213,9 @@ pad_ip() {
 
 brsane_supports_q() {
   command -v brsaneconfig4 >/dev/null 2>&1 || return 1
-  brsaneconfig4 --help 2>/dev/null | grep -q -- ' -q'
+  local help_out
+  help_out="$(brsaneconfig4 --help 2>/dev/null)" || return 1
+  grep -q -- ' -q' <<<"$help_out"
 }
 
 brother_cfg_file() {
@@ -280,7 +293,8 @@ discover_brother_device_ids() {
   } | grep -Eo 'brother[0-9]+:net[0-9]+;dev[0-9]+' | awk '!seen[$0]++' || true
 }
 
-probe_brother_device_ids() {
+# Gibt die erste antwortende Brother-ID aus und hoert dann auf zu suchen.
+probe_brother_device_id() {
   local net_idx dev_idx candidate
   local output
 
@@ -291,9 +305,10 @@ probe_brother_device_ids() {
       candidate="brother4:net${net_idx};dev${dev_idx}"
       if output="$(run_with_timeout 8 scanimage -A -d "$candidate" 2>&1)" && grep -Fq "All options specific to device" <<<"$output"; then
         printf "%s\n" "$candidate"
+        return 0
       fi
     done
-  done | awk '!seen[$0]++'
+  done
 }
 
 ensure_brother_sane_links() {
@@ -370,7 +385,7 @@ write_brother_button_env() {
     default_device="$(discover_brother_device_ids | head -n 1 || true)"
   fi
   if [[ -z "$default_device" ]]; then
-    default_device="$(probe_brother_device_ids | head -n 1 || true)"
+    default_device="$(probe_brother_device_id)"
   fi
 
   output_dir="/data/output"
@@ -401,8 +416,8 @@ write_brother_button_env() {
     write_shell_var "BROTHER_DEFAULT_DEVICE" "${default_device}"
     write_shell_var "BROTHER_SCANNER_NAME" "${scanner_name}"
     write_shell_var "SUPERVISOR_TOKEN" "${SUPERVISOR_TOKEN:-}"
-    write_shell_var "DATENFRESSER_INBOX" "$(jq -r '.datenfresser_path // "/share/datenfresser/inbox"' "${CONFIG_PATH}")"
-    write_shell_var "DATENFRESSER_ENABLED" "$(jq -r 'if .datenfresser_enabled == null then true else .datenfresser_enabled end' "${CONFIG_PATH}")"
+    write_shell_var "DATENFRESSER_INBOX" "$(opt datenfresser_path "/share/datenfresser/inbox")"
+    write_shell_var "DATENFRESSER_ENABLED" "$(opt datenfresser_enabled true)"
   } > "$env_file"
 
   chmod 600 "$env_file"
@@ -422,10 +437,10 @@ brother_is_registered() {
   if brsane_supports_q; then
     local qout
     qout="$(brsaneconfig4 -q 2>/dev/null || true)"
-    if [[ -n "$ip" && "$ip" != "null" ]] && echo "$qout" | grep -Fq "$name" && echo "$qout" | grep -Fq "$ip"; then
+    if [[ -n "$ip" && "$ip" != "null" ]] && grep -Fq "$name" <<<"$qout" && grep -Fq "$ip" <<<"$qout"; then
       return 0
     fi
-    if [[ -n "$nodename" && "$nodename" != "null" ]] && echo "$qout" | grep -Fq "$name" && echo "$qout" | grep -Fq "$nodename"; then
+    if [[ -n "$nodename" && "$nodename" != "null" ]] && grep -Fq "$name" <<<"$qout" && grep -Fq "$nodename" <<<"$qout"; then
       return 0
     fi
   fi
@@ -505,11 +520,19 @@ install_brscan4() {
   fi
 
   log "Installiere brscan4 - Quelle: ${source}"
-  apt-get update
-  apt-get install -y --no-install-recommends curl ca-certificates
+  # curl/ca-certificates sind im Image (Dockerfile); kein apt-get update noetig.
+  # Heruntergeladene Pakete landen in ${BROTHER_DEB_CACHE_DIR}, damit nicht
+  # jeder Addon-Start erneut bei Brother laedt.
+  local cache_brscan4="${BROTHER_DEB_CACHE_DIR}/brscan4.amd64.deb"
+  local cache_skey="${BROTHER_DEB_CACHE_DIR}/brscan-skey.amd64.deb"
+  local dpkg_failed="false"
+  mkdir -p "${BROTHER_DEB_CACHE_DIR}" 2>/dev/null || true
 
   if [[ "$has_brscan4" != "true" ]]; then
-    if [[ "$source" == "local" ]]; then
+    if [[ "$source" == "auto" && -s "$cache_brscan4" ]]; then
+      log "brscan4 aus Cache: ${cache_brscan4}"
+      cp -f "$cache_brscan4" "$deb"
+    elif [[ "$source" == "local" ]]; then
       if [[ -z "$local_path" || "$local_path" == "null" || ! -f "$local_path" ]]; then
         err "Lokale .deb Datei fehlt: ${local_path}"
         return 1
@@ -530,6 +553,7 @@ install_brscan4() {
         return 1
       fi
       curl -fL --retry 3 --retry-delay 2 -o "$deb" "https://download.brother.com/pub/com/linux/linux/packages/${debname}"
+      cp -f "$deb" "$cache_brscan4" 2>/dev/null || true
     fi
 
     if [[ -n "$sha" && "$sha" != "null" ]]; then
@@ -537,22 +561,32 @@ install_brscan4() {
       echo "${sha}  ${deb}" | sha256sum -c -
     fi
 
-    dpkg -i "$deb" || true
+    dpkg -i "$deb" || dpkg_failed="true"
   else
     log "brscan4 bereits vorhanden - nur brscan-skey Pruefung."
   fi
 
   if [[ "$has_skey" != "true" ]]; then
-    if ! curl -fL --retry 3 --retry-delay 2 -o "$skey_deb" "$skey_url_current"; then
-      warn "Aktuelle brscan-skey URL fehlgeschlagen, versuche Legacy URL"
-      curl -fL --retry 3 --retry-delay 2 -o "$skey_deb" "$skey_url_legacy"
+    if [[ -s "$cache_skey" ]]; then
+      log "brscan-skey aus Cache: ${cache_skey}"
+      cp -f "$cache_skey" "$skey_deb"
+    else
+      if ! curl -fL --retry 3 --retry-delay 2 -o "$skey_deb" "$skey_url_current"; then
+        warn "Aktuelle brscan-skey URL fehlgeschlagen, versuche Legacy URL"
+        curl -fL --retry 3 --retry-delay 2 -o "$skey_deb" "$skey_url_legacy"
+      fi
+      cp -f "$skey_deb" "$cache_skey" 2>/dev/null || true
     fi
-    dpkg -i "$skey_deb" || true
+    dpkg -i "$skey_deb" || dpkg_failed="true"
   fi
 
-  apt-get -y -f install
-  apt-get clean
-  rm -rf /var/lib/apt/lists/*
+  if [[ "$dpkg_failed" == "true" ]]; then
+    log "dpkg meldet fehlende Abhaengigkeiten - apt-get -f install"
+    apt-get update
+    apt-get -y -f install
+    apt-get clean
+    rm -rf /var/lib/apt/lists/*
+  fi
   rm -f "$deb"
   rm -f "$skey_deb"
   ensure_line "brother4" "/etc/sane.d/dll.conf"
@@ -687,7 +721,7 @@ register_brother() {
 
 write_default_prompts() {
   local reset
-  reset="$(opt '.reset_prompts_to_default // false')"
+  reset="$(opt reset_prompts_to_default false)"
 
   mkdir -p "${PROMPT_DIR}"
 
@@ -835,27 +869,27 @@ write_ai_config() {
   local ha_automation_entity_id cache_enabled cache_db_path cache_ttl_seconds redis_url
   local datenfresser_path datenfresser_duplicates_path datenfresser_poll_interval
 
-  api_key="$(opt '.anthropic_api_key // ""')"
-  paperless_url="$(opt '.paperless_url // "http://ca5234a0-paperless-ngx:8000"')"
-  paperless_token="$(opt '.paperless_token // ""')"
-  ha_notify="$(opt '.ha_notify_target // "notify.persistent_notification"')"
-  ha_automation_entity_id="$(opt '.ha_automation_entity_id // ""')"
-  min_konfidenz="$(opt '.min_konfidenz // 0.7')"
-  claude_access="$(opt '.claude_access_type // "api_key"')"
-  custom_tags_rules="$(opt '.custom_tags_rules // ""')"
-  custom_filename_rules="$(opt '.custom_filename_rules // ""')"
-  cache_enabled="$(opt '.cache_enabled // true')"
-  cache_db_path="$(opt '.cache_db_path // "/data/cache_classifications.db"')"
-  cache_ttl_seconds="$(opt '.cache_ttl_seconds // 86400')"
-  redis_url="$(opt '.redis_url // ""')"
-  datenfresser_path="$(opt '.datenfresser_path // "/share/datenfresser/inbox"')"
-  datenfresser_duplicates_path="$(opt '.datenfresser_duplicates_path // "/share/datenfresser/duplicates"')"
-  datenfresser_poll_interval="$(opt '.datenfresser_poll_interval // 30')"
+  api_key="$(opt anthropic_api_key)"
+  paperless_url="$(opt paperless_url "http://ca5234a0-paperless-ngx:8000")"
+  paperless_token="$(opt paperless_token)"
+  ha_notify="$(opt ha_notify_target "notify.persistent_notification")"
+  ha_automation_entity_id="$(opt ha_automation_entity_id)"
+  min_konfidenz="$(opt min_konfidenz 0.7)"
+  claude_access="$(opt claude_access_type "api_key")"
+  custom_tags_rules="$(opt custom_tags_rules)"
+  custom_filename_rules="$(opt custom_filename_rules)"
+  cache_enabled="$(opt cache_enabled true)"
+  cache_db_path="$(opt cache_db_path "/data/cache_classifications.db")"
+  cache_ttl_seconds="$(opt cache_ttl_seconds 86400)"
+  redis_url="$(opt redis_url)"
+  datenfresser_path="$(opt datenfresser_path "/share/datenfresser/inbox")"
+  datenfresser_duplicates_path="$(opt datenfresser_duplicates_path "/share/datenfresser/duplicates")"
+  datenfresser_poll_interval="$(opt datenfresser_poll_interval 30)"
   log_level="INFO"
 
   local ollama_url ollama_model
-  ollama_url="$(opt '.ollama_url // "http://localhost:11434"')"
-  ollama_model="$(opt '.ollama_model // "llama3.1"')"
+  ollama_url="$(opt ollama_url "http://localhost:11434")"
+  ollama_model="$(opt ollama_model "llama3.1")"
 
   if [[ "$claude_access" == "none" ]]; then
     warn "KI-Zugang auf 'Kein Zugang' gesetzt – KI-Klassifikation deaktiviert."
@@ -905,10 +939,12 @@ cache_enabled:     ${cache_enabled}
 cache_db_path:     "${cache_db_path}"
 cache_ttl_seconds: ${cache_ttl_seconds}
 redis_url:         "${redis_url}"
-reclassify_filter:   "$(yaml_escape "$(opt '.reclassify_filter // ""')")"
-reclassify_max_docs: $(opt '.reclassify_max_docs // 50')
+reclassify_filter:   "$(yaml_escape "$(opt reclassify_filter)")"
+reclassify_max_docs: $(opt reclassify_max_docs 50)
 datenfresser_path:           "${datenfresser_path}"
 datenfresser_duplicates_path: "${datenfresser_duplicates_path}"
+datenfresser_errors_path:      "$(yaml_escape "$(opt datenfresser_errors_path "/share/datenfresser/errors")")"
+datenfresser_unsupported_path: "$(yaml_escape "$(opt datenfresser_unsupported_path "/share/datenfresser/unsupported")")"
 datenfresser_poll_interval:  ${datenfresser_poll_interval}
 YAML
 
@@ -919,7 +955,7 @@ YAML
 
 start_ai_cron() {
   local interval
-  interval="$(opt '.ai_poll_interval // 5')"
+  interval="$(opt ai_poll_interval 5)"
 
   # Cron-Datei schreiben
   echo "*/${interval} * * * * root /opt/venv/bin/python3 ${AI_SCRIPTS_DIR}/poll_new_docs.py >> /data/paperless-ai.log 2>&1" \
@@ -933,7 +969,7 @@ start_ai_cron() {
 
 start_datenfresser() {
   local enabled
-  enabled="$(opt '.datenfresser_enabled // true')"
+  enabled="$(opt datenfresser_enabled true)"
 
   if [[ "${enabled}" != "true" ]]; then
     log "Datenfresser deaktiviert"
@@ -947,7 +983,7 @@ start_datenfresser() {
 
 start_reclassify() {
   local enabled
-  enabled="$(opt '.reclassify_on_start // false')"
+  enabled="$(opt reclassify_on_start false)"
 
   if [[ "${enabled}" != "true" ]]; then
     return 0
@@ -960,16 +996,16 @@ start_reclassify() {
 
 start_upload_server() {
   local enabled port auth inbox
-  enabled="$(opt '.upload_enabled // true')"
+  enabled="$(opt upload_enabled true)"
 
   if [[ "${enabled}" != "true" ]]; then
     log "Upload-Server deaktiviert"
     return 0
   fi
 
-  port="$(opt '.upload_port // 5000')"
-  auth="$(opt '.upload_auth // ""')"
-  inbox="$(opt '.datenfresser_path // "/share/datenfresser/inbox"')"
+  port="$(opt upload_port 5000)"
+  auth="$(opt upload_auth)"
+  inbox="$(opt datenfresser_path "/share/datenfresser/inbox")"
 
   if ! command -v dufs >/dev/null 2>&1; then
     warn "Upload-Server: dufs Binary nicht gefunden"
@@ -1016,38 +1052,43 @@ main() {
     return 1
   fi
 
+  if ! load_options; then
+    err "Addon-Konfiguration nicht lesbar: ${CONFIG_PATH}"
+    return 1
+  fi
+
   log "Runtime-Revision: ${RUNTIME_REVISION}"
 
-  SANED_NET_HOSTS="$(opt '.saned_net_hosts // ""')"
-  AIRSCAN_DEVICES="$(opt '.airscan_devices // ""')"
-  SCANIMAGE_LIST_IGNORE="$(opt '.scanimage_list_ignore // false')"
-  DEVICES="$(opt '.devices // ""')"
-  OCR_LANG="$(opt '.ocr_lang // "eng"')"
+  SANED_NET_HOSTS="$(opt saned_net_hosts)"
+  AIRSCAN_DEVICES="$(opt airscan_devices)"
+  SCANIMAGE_LIST_IGNORE="$(opt scanimage_list_ignore false)"
+  DEVICES="$(opt devices)"
+  OCR_LANG="$(opt ocr_lang "eng")"
   local copy_scans_to_mode copy_scans_to_custom
-  copy_scans_to_mode="$(opt '.copy_scans_to_mode // "custom"')"
-  copy_scans_to_custom="$(opt '.copy_scans_to // ""')"
+  copy_scans_to_mode="$(opt copy_scans_to_mode "custom")"
+  copy_scans_to_custom="$(opt copy_scans_to)"
   COPY_SCANS_TO="$(resolve_copy_scans_to "$copy_scans_to_mode" "$copy_scans_to_custom")"
   local generic_scanner_ip
-  generic_scanner_ip="$(opt '.generic_scanner_ip // ""')"
-  BROTHER_BUTTON_OUTPUT_DIR_OVERRIDE="$(opt '.brother_button_output_dir // ""')"
-  BROTHER_SCAN_SOURCE="$(opt '.brother_scan_source // "FB"')"
-  BROTHER_MULTIPAGE_WAIT="$(opt '.brother_multipage_wait // 30')"
-  BROTHER_BUTTON_DEFAULT_RESOLUTION="$(opt '.brother_button_default_resolution // 300')"
-  BROTHER_BUTTON_SCAN_FORMAT="$(opt '.brother_button_scan_format // "jpeg"')"
-  BROTHER_IMAGE_OUTPUT_FORMAT="$(opt '.brother_image_output_format // "jpg"')"
-  BROTHER_OCR_OUTPUT_FORMAT="$(opt '.brother_ocr_output_format // "pdf"')"
-  BROTHER_COPY_FILE_TO_TARGET="$(opt '.brother_copy_file_to_target // true')"
-  BROTHER_COPY_EMAIL_TO_TARGET="$(opt '.brother_copy_email_to_target // true')"
-  BROTHER_COPY_IMAGE_TO_TARGET="$(opt '.brother_copy_image_to_target // false')"
-  BROTHER_COPY_OCR_TO_TARGET="$(opt '.brother_copy_ocr_to_target // false')"
-  BROTHER_BUTTON_SCAN_ARGS_FILE="$(opt '.brother_button_scan_args_file // ""')"
-  BROTHER_BUTTON_SCAN_ARGS_EMAIL="$(opt '.brother_button_scan_args_email // ""')"
-  BROTHER_TRIGGER_IMAGE_WEBHOOK_ID="$(opt '.brother_trigger_image_webhook_id // ""')"
-  BROTHER_TRIGGER_OCR_WEBHOOK_ID="$(opt '.brother_trigger_ocr_webhook_id // ""')"
+  generic_scanner_ip="$(opt generic_scanner_ip)"
+  BROTHER_BUTTON_OUTPUT_DIR_OVERRIDE="$(opt brother_button_output_dir)"
+  BROTHER_SCAN_SOURCE="$(opt brother_scan_source "FB")"
+  BROTHER_MULTIPAGE_WAIT="$(opt brother_multipage_wait 30)"
+  BROTHER_BUTTON_DEFAULT_RESOLUTION="$(opt brother_button_default_resolution 300)"
+  BROTHER_BUTTON_SCAN_FORMAT="$(opt brother_button_scan_format "jpeg")"
+  BROTHER_IMAGE_OUTPUT_FORMAT="$(opt brother_image_output_format "jpg")"
+  BROTHER_OCR_OUTPUT_FORMAT="$(opt brother_ocr_output_format "pdf")"
+  BROTHER_COPY_FILE_TO_TARGET="$(opt brother_copy_file_to_target true)"
+  BROTHER_COPY_EMAIL_TO_TARGET="$(opt brother_copy_email_to_target true)"
+  BROTHER_COPY_IMAGE_TO_TARGET="$(opt brother_copy_image_to_target false)"
+  BROTHER_COPY_OCR_TO_TARGET="$(opt brother_copy_ocr_to_target false)"
+  BROTHER_BUTTON_SCAN_ARGS_FILE="$(opt brother_button_scan_args_file)"
+  BROTHER_BUTTON_SCAN_ARGS_EMAIL="$(opt brother_button_scan_args_email)"
+  BROTHER_TRIGGER_IMAGE_WEBHOOK_ID="$(opt brother_trigger_image_webhook_id)"
+  BROTHER_TRIGGER_OCR_WEBHOOK_ID="$(opt brother_trigger_ocr_webhook_id)"
   local fallback_scanner_ip
   fallback_scanner_ip="${generic_scanner_ip}"
   if [[ -z "$fallback_scanner_ip" || "$fallback_scanner_ip" == "null" ]]; then
-    fallback_scanner_ip="$(opt '.brother_scanner_ip // ""')"
+    fallback_scanner_ip="$(opt brother_scanner_ip)"
   fi
 
   configure_scanimage_discovery "$SCANIMAGE_LIST_IGNORE"
@@ -1073,7 +1114,7 @@ main() {
   # (z.B. weil convert fehlte) in die Datenfresser-Inbox verschieben,
   # damit sie automatisch weiterverarbeitet werden.
   local datenfresser_inbox
-  datenfresser_inbox="$(opt '.datenfresser_path // "/share/datenfresser/inbox"')"
+  datenfresser_inbox="$(opt datenfresser_path "/share/datenfresser/inbox")"
   if [[ -d /data/output && -n "$datenfresser_inbox" && "$datenfresser_inbox" != "null" ]]; then
     local rescue_count=0
     mkdir -p "$datenfresser_inbox" 2>/dev/null || true
@@ -1108,7 +1149,7 @@ main() {
   fi
 
   local benable
-  benable="$(opt '.brother_enable // false')"
+  benable="$(opt brother_enable false)"
   if [[ "${ENABLE_BROTHER_SUPPORT}" != "true" ]]; then
     benable="false"
     log "Brother Support per ENABLE_BROTHER_SUPPORT=false deaktiviert"
@@ -1116,17 +1157,17 @@ main() {
   if [[ "$benable" == "true" ]]; then
     local baccept bsrc burl bsha blocal doreg bname bmodel bip bnode bow recovered_ip
     log "Brother Support aktiviert"
-    baccept="$(opt '.brother_accept_eula // false')"
-    bsrc="$(opt '.brother_driver_source // "auto"')"
-    burl="$(opt '.brother_driver_url // ""')"
-    bsha="$(opt '.brother_driver_sha256 // ""')"
-    blocal="$(opt '.brother_driver_local_path // ""')"
-    doreg="$(opt '.brother_register_scanner // true')"
-    bname="$(opt '.brother_scanner_name // "Brother"')"
-    bmodel="$(opt '.brother_scanner_model // "MFC-L2700DW"')"
-    bip="$(opt '.brother_scanner_ip // ""')"
-    bnode="$(opt '.brother_scanner_nodename // ""')"
-    bow="$(opt '.brother_overwrite_existing // false')"
+    baccept="$(opt brother_accept_eula false)"
+    bsrc="$(opt brother_driver_source "auto")"
+    burl="$(opt brother_driver_url)"
+    bsha="$(opt brother_driver_sha256)"
+    blocal="$(opt brother_driver_local_path)"
+    doreg="$(opt brother_register_scanner true)"
+    bname="$(opt brother_scanner_name "Brother")"
+    bmodel="$(opt brother_scanner_model "MFC-L2700DW")"
+    bip="$(opt brother_scanner_ip)"
+    bnode="$(opt brother_scanner_nodename)"
+    bow="$(opt brother_overwrite_existing false)"
 
     if [[ -z "$bip" || "$bip" == "null" ]] && [[ -z "$bnode" || "$bnode" == "null" ]]; then
       recovered_ip="$(resolve_brother_registered_ip "$bname" || true)"
@@ -1136,7 +1177,8 @@ main() {
       fi
     fi
 
-    install_brscan4 "$baccept" "$bsrc" "$burl" "$bsha" "$blocal"
+    install_brscan4 "$baccept" "$bsrc" "$burl" "$bsha" "$blocal" \
+      || err "brscan4/brscan-skey Installation fehlgeschlagen - scanservjs startet trotzdem"
     ensure_brother_sane_links
     setup_brother_library_paths
     register_brother "$doreg" "$bname" "$bmodel" "$bip" "$bnode" "$bow"
@@ -1201,4 +1243,7 @@ main() {
   exec node ./server/server.js
 }
 
-main "$@"
+# Tests laden nur die Funktionen (scanservjs/tests/shell.test.js).
+if [[ "${SCANSERVJS_RUN_LIB:-}" != "true" ]]; then
+  main "$@"
+fi

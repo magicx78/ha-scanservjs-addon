@@ -44,10 +44,7 @@ from ha_notify import HANotifier  # noqa: E402
 # KI-Status (gleich wie auto_consume.py)
 # ---------------------------------------------------------------------------
 
-_KI_STATUS_PATHS = [
-    Path("/usr/lib/scanservjs/client/dist/ki-status.json"),
-    Path("/app/client/dist/ki-status.json"),
-]
+KI_STATUS_FILE = Path("/data/ki-status.json")
 
 
 def _write_ki_status(title: str, tags: list, doc_id: int) -> None:
@@ -55,12 +52,10 @@ def _write_ki_status(title: str, tags: list, doc_id: int) -> None:
         "updated": datetime.now(timezone.utc).isoformat(),
         "last_doc": {"id": doc_id, "title": title, "tags": tags},
     }
-    for p in _KI_STATUS_PATHS:
-        try:
-            if p.parent.exists():
-                p.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
-        except OSError:
-            pass
+    try:
+        KI_STATUS_FILE.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+    except OSError:
+        pass
 
 
 # ---------------------------------------------------------------------------

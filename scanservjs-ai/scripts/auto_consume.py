@@ -36,7 +36,6 @@ from paperless_api import PaperlessAPI
 _REQUIRED_KEYS = [
     "paperless_url",
     "paperless_token",
-    "anthropic_api_key",
 ]
 
 _ENV_OVERRIDES = {
@@ -64,7 +63,10 @@ def load_config() -> dict:
             cfg[key] = val
 
     # Pflichtfelder pruefen
-    missing = [k for k in _REQUIRED_KEYS if not cfg.get(k)]
+    required = list(_REQUIRED_KEYS)
+    if cfg.get("claude_access_type") != "ollama":
+        required.append("anthropic_api_key")  # Ollama braucht keinen API-Key
+    missing = [k for k in required if not cfg.get(k)]
     if missing:
         print(
             f"[CRITICAL] Fehlende Pflicht-Konfiguration: {', '.join(missing)}\n"
@@ -104,10 +106,8 @@ def setup_logging(log_level: str) -> logging.Logger:
     return logger
 
 
-_KI_STATUS_PATHS = [
-    Path("/usr/lib/scanservjs/client/dist/ki-status.json"),
-    Path("/app/client/dist/ki-status.json"),
-]
+# Gleiche Datei wie datenfresser.py und reclassify.py; ha_sensors.py liest sie.
+KI_STATUS_FILE = Path("/data/ki-status.json")
 
 
 def _write_ki_status(title: str, tags: list, doc_id: str) -> None:
@@ -118,13 +118,10 @@ def _write_ki_status(title: str, tags: list, doc_id: str) -> None:
         },
         ensure_ascii=False,
     )
-    for path in _KI_STATUS_PATHS:
-        if path.parent.exists():
-            try:
-                path.write_text(payload, encoding="utf-8")
-            except Exception:
-                pass
-            return
+    try:
+        KI_STATUS_FILE.write_text(payload, encoding="utf-8")
+    except OSError:
+        pass
 
 
 def sanitize(text: str) -> str:
@@ -298,7 +295,8 @@ def main() -> None:
         )
 
         # --- 6. Konfidenz-Check ---
-        konfidenz: float = float(result.get("konfidenz") or 1.0)
+        # 0.0 ist ein gueltiger Wert (KI-Fehler), nur ein fehlender Wert zaehlt als 1.0
+        konfidenz: float = float(1.0 if result.get("konfidenz") is None else result["konfidenz"])
         min_konfidenz: float = float(config.get("min_konfidenz", 0.7))
 
         if konfidenz < min_konfidenz:
