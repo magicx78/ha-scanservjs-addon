@@ -6,7 +6,6 @@ TEST-05: build_title – Titel > 128 Zeichen wird korrekt abgeschnitten
 import sys
 from pathlib import Path
 
-import pytest
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "scripts"))
 
