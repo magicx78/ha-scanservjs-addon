@@ -1,0 +1,138 @@
+name: Home-Assistant-Kompatibilitaet
+
+# Prueft alle Apps gegen die aktuell ausgelieferten Home-Assistant-Versionen:
+# bei jedem Pull Request, auf main und taeglich (dann auch gegen die Beta).
+
+'on':
+  pull_request:
+  push:
+    branches:
+      - main
+  schedule:
+    - cron: "23 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ha-compat-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  versions:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.versions.outputs.matrix }}
+    steps:
+      - name: Aktuelle Versionen lesen
+        id: versions
+        env:
+          CHANNELS: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 'stable beta' || 'stable' }}
+        run: |
+          set -euo pipefail
+          for channel in ${CHANNELS}; do
+            curl -fsSL --retry 3 "https://version.home-assistant.io/${channel}.json" \
+              | jq -c '{channel, supervisor, core: .homeassistant.default}'
+          done | jq -sc '{include: .}' > matrix.json
+          jq . matrix.json | tee -a "${GITHUB_STEP_SUMMARY}"
+          echo "matrix=$(cat matrix.json)" >> "${GITHUB_OUTPUT}"
+
+  schema:
+    name: Supervisor (${{ matrix.channel }})
+    needs: versions
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.versions.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Konfiguration mit dem Supervisor-Schema pruefen
+        env:
+          IMAGE: ghcr.io/home-assistant/amd64-hassio-supervisor:${{ matrix.supervisor }}
+        run: |
+          docker run --rm --entrypoint python3 -v "${PWD}:/repo:ro" "${IMAGE}" /repo/.github/compat/check_schema.py /repo
+
+  core:
+    name: Core (${{ matrix.channel }})
+    needs: versions
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.versions.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Home Assistant starten
+        env:
+          IMAGE: ghcr.io/home-assistant/home-assistant:${{ matrix.core }}
+        run: |
+          mkdir -p "${RUNNER_TEMP}/ha"
+          cp .github/compat/core/configuration.yaml "${RUNNER_TEMP}/ha/"
+          cp -r blueprints "${RUNNER_TEMP}/ha/"
+          docker run -d --name ha-core -p 8123:8123 -v "${RUNNER_TEMP}/ha:/config" "${IMAGE}"
+      - name: Ereignisse, Sensoren, Benachrichtigung und Blueprint pruefen
+        run: node .github/compat/core-test.js
+      - name: Protokoll von Home Assistant
+        if: failure()
+        run: docker logs --tail 100 ha-core
+
+  app:
+    name: App ${{ matrix.app }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - app: scanservjs
+            url: http://localhost:8080/
+            options: '{"scan_printer_enable": true}'
+            forbidden: "nicht eingerichtet"
+          - app: scanservjs-ai
+            url: http://localhost:8080/
+            options: '{}'
+            forbidden: ""
+          - app: scanservjs-rag
+            url: http://localhost:7860/_stcore/health
+            options: '{}'
+            forbidden: ""
+    steps:
+      - uses: actions/checkout@v4
+      - name: Image bauen
+        run: docker build --pull -t app:test "./${{ matrix.app }}"
+      # Neue HA-Installationen entziehen Apps diese Rechte (Supervisor 2026.12.0).
+      - name: App mit den eingeschraenkten Rechten starten
+        env:
+          APP: ${{ matrix.app }}
+          APP_URL: ${{ matrix.url }}
+          OPTIONS: ${{ matrix.options }}
+          FORBIDDEN: ${{ matrix.forbidden }}
+        run: |
+          set -euo pipefail
+          mkdir -p "${RUNNER_TEMP}/data" "${RUNNER_TEMP}/share"
+          python3 - > "${RUNNER_TEMP}/data/options.json" <<'PY'
+          import json, os, yaml
+          with open(f"{os.environ['APP']}/config.yaml", encoding="utf-8-sig") as f:
+              options = yaml.safe_load(f)["options"]
+          print(json.dumps({**options, **json.loads(os.environ["OPTIONS"])}))
+          PY
+          docker run -d --name app --network host \
+            --cap-drop NET_RAW --cap-drop AUDIT_WRITE --cap-drop MKNOD --cap-drop SETFCAP \
+            -v "${RUNNER_TEMP}/data:/data" -v "${RUNNER_TEMP}/share:/share" app:test
+          for _ in $(seq 60); do
+            if curl -fsS -o /dev/null "${APP_URL}" 2>/dev/null; then
+              docker logs app 2>&1 | tail -n 60
+              if [ -n "${FORBIDDEN}" ] && docker logs app 2>&1 | grep -F "${FORBIDDEN}"; then
+                echo "::error::${APP} meldet einen Fehler beim Start"
+                exit 1
+              fi
+              exit 0
+            fi
+            sleep 2
+          done
+          docker logs app 2>&1 | tail -n 150
+          echo "::error::${APP} antwortet nicht unter ${APP_URL}"
+          exit 1
