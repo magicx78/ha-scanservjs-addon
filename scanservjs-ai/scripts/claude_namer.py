@@ -54,10 +54,10 @@ Du extrahierst Tags, Personen und Firmen aus einem deutschen Haushaltsdokument.
 
 ## Bekannte Stammdaten
 Personen, Orte und eigene Firmen: siehe "Zusaetzliche Regeln" (Option custom_tags_rules), falls vorhanden
-Firmen   : Amazon, Musterkasse, Musterbank, Musterinkasso, Telekom, Vodafone, E.ON, ADAC
+Firmen   : Amazon, Telekom, Vodafone, E.ON, ADAC
 
 ## Pflicht-Tags je Dokumenttyp
-- Lohn / Lohnsteuer             -> Tags MUSS [Musterbank] enthalten
+- Lohn / Lohnsteuer             -> Tags MUSS [Lohn] enthalten
 - Kranken- / Sozialversicherung -> Tags MUSS [Versicherung] enthalten
 - Rezepte                       -> Tags MUSS [Rezepte] enthalten
 - Haus-Bauakten                 -> Tags MUSS [Haus] UND den Ort enthalten
@@ -79,7 +79,7 @@ Firmen   : Amazon, Musterkasse, Musterbank, Musterinkasso, Telekom, Vodafone, E.
 
 ## Referenzbeispiele
 Lohnabrechnung Musterfirma fuer Erika Mustermann, Januar 2024:
-{"tags":["Musterfirma","Mustermann","Lohn","2024","Musterbank"],"person":"Erika Mustermann","firma":"Musterfirma","konfidenz":0.95}
+{"tags":["Musterfirma","Mustermann","Lohn","2024"],"person":"Erika Mustermann","firma":"Musterfirma","konfidenz":0.95}
 
 Musterkasse Krankengeld-Bescheinigung fuer Max Mustermann:
 {"tags":["Musterkasse","Mustermann","Versicherung","Krankengeld","2025"],"person":"Max Mustermann","firma":"Musterkasse","konfidenz":0.90}
