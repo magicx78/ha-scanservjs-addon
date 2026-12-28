@@ -7,6 +7,7 @@ const fs = require('fs/promises');
 const os = require('os');
 const path = require('path');
 const opts = require(path.join(__dirname, '..', 'scanprinter', 'scan-options.js'));
+const { storePages } = require(path.join(__dirname, '..', 'paperless', 'scan-files.js'));
 const { createProcessor, PIPELINE_FOR, destinationFor } = require(path.join(__dirname, '..', 'scanprinter', 'scan-printer.js'));
 
 const DEFAULTS = { format: 'pdf', mode: 'auto', resolution: 300, copy: true };
@@ -119,8 +120,8 @@ function makeProcessor(env, overrides = {}) {
       await fs.writeFile(path.join(cwd, 'scan-0000.pdf'), 'pdf');
       return Buffer.from('scan-0000.pdf\n');
     },
-    zip: (target, files) => require('fs').writeFileSync(target, files.map(f => path.basename(f)).join(',')),
-    copy: async fileInfo => { calls.copy.push(fileInfo); return `Copied to /consume/${fileInfo.name}`; },
+    storePages,
+    copy: async files => { calls.copy.push(files); return `Copied to /consume/${path.basename(files[0])}`; },
     record: async (fileInfo, copied, extra) => { calls.record.push({ fileInfo, copied, extra }); },
     ...overrides
   });
@@ -140,17 +141,21 @@ test('Auftrag wird wie ein Scan abgelegt, kopiert und im Verlauf eingetragen', a
   assert.equal(calls.raster[0].mode, 'gray');
   assert.equal(calls.copy.length, 1);
   assert.equal(calls.record[0].copied, `/consume/${done[0].file}`);
-  assert.deepEqual(calls.record[0].extra, { source: 'HA-Scan', title: 'Rechnung OCR Grau' });
+  assert.deepEqual(calls.record[0].extra, { source: 'HA-Scan', title: 'Rechnung OCR Grau', files: [done[0].file] });
   assert.deepEqual(await fs.readdir(path.join(env.dataDir, 'inbox')), []);
 });
 
-test('Einzelblaetter werden wie bei scanservjs als ZIP abgelegt', async () => {
+test('Einzelblaetter werden einzeln abgelegt, nie als ZIP', async () => {
   const env = await setup();
   await addJob(env.dataDir, 'job8-100', 'Stapel Einzelblatt');
-  const { processor } = makeProcessor(env);
+  const { processor, calls } = makeProcessor(env);
   const [entry] = await processor.poll();
-  assert.equal(entry.file, 'scan_2026-12-07 10.00.00_Stapel.zip');
-  assert.equal(await fs.readFile(path.join(env.outputDir, entry.file), 'utf8'), 'sheet-0001.pdf,sheet-0002.pdf');
+  const pages = ['scan_2026-12-07 10.00.00_Stapel_p01.pdf', 'scan_2026-12-07 10.00.00_Stapel_p02.pdf'];
+  assert.equal(entry.file, pages[0]);
+  assert.deepEqual((await fs.readdir(env.outputDir)).sort(), pages);
+  assert.equal(await fs.readFile(path.join(env.outputDir, pages[1]), 'utf8'), 'b');
+  assert.deepEqual(calls.copy[0].map(f => path.basename(f)), pages);
+  assert.deepEqual(calls.record[0].extra.files, pages);
 });
 
 test('Original: PDF unveraendert, ohne Rasterung; OhnePaperless: keine Kopie', async () => {

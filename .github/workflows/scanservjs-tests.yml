@@ -32,7 +32,7 @@ jobs:
 
       - name: Syntax der Addon-Module
         run: |
-          for f in scanservjs/config.local.js scanservjs/web/*.js scanservjs/fax/*.js scanservjs/scanprinter/*.js; do node --check "$f"; done
+          for f in scanservjs/config.local.js scanservjs/web/*.js scanservjs/fax/*.js scanservjs/scanprinter/*.js scanservjs/paperless/*.js scanservjs-ai/config.local.js; do node --check "$f"; done
           for f in scanservjs/run.sh scanservjs-ai/run.sh scanservjs/brother-skey/*.sh scanservjs/scanprinter/scaninbox scanservjs/fax/faxinbox; do bash -n "$f"; done
 
       - name: Node-Tests (Fax-Nummern, Zusatz-API, HA-Anbindung, HA-Scan, Shell-Skripte)

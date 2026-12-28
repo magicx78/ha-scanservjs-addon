@@ -62,6 +62,8 @@
           img.src = `../api/v1/files/${encodeURIComponent(name)}/thumbnail`; box.append(img, document.createElement('br'));
         }
         box.append(link(`../api/v1/files/${encodeURIComponent(name)}`, name));
+        // Mehrseitiger Scan: eine Datei je Seite, weitere Seiten kurz verlinken.
+        (e.files || []).slice(1).forEach((f, i) => box.append(' ', link(`../api/v1/files/${encodeURIComponent(f)}`, `S. ${i + 2}`)));
         cell(tr, box);
       } else {
         const s = document.createElement('span'); s.className = 'muted'; s.textContent = `${name} (nicht mehr vorhanden)`; cell(tr, s);

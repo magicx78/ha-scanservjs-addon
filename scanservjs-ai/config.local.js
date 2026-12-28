@@ -1,7 +1,6 @@
 /* eslint-disable no-unused-vars */
 const options = { paths: ['/usr/lib/scanservjs'] };
-const fs = require('fs/promises');
-const path = require('path');
+const scanFiles = require(process.env.SCAN_FILES_MODULE || '/opt/scanservjs-paperless/scan-files.js');
 
 /**
  * This file is ignored. If you want to apply overrides, make a copy in this
@@ -38,7 +37,7 @@ module.exports = {
     The overall output of the pipelines (i.e. the last pipeline output) must be a
     list of the files you want kept. The convention is to output files of the form
     `scan-0000.ext` but it's convention only. You can output whatever you want. If
-    multiple files are output then the results will be zipped into a single file.
+    multiple files are output, the add-on stores them as single pages (_p01, _p02).
  
     Each command is executed with the CWD set to the temporary location so no
     directory traversal is required. Pipeline commands are always read from this
@@ -122,19 +121,9 @@ module.exports = {
    * @returns {Promise.<any>}
    */
   async afterScan(fileInfo) {
-    const destinationDir = process.env.COPY_SCANS_TO;
-    if (!destinationDir) {
-      return;
-    }
-
-    try {
-      await fs.mkdir(destinationDir, { recursive: true });
-      const destinationPath = path.join(destinationDir, path.basename(fileInfo.fullname));
-      await fs.copyFile(fileInfo.fullname, destinationPath);
-      return `Copied to ${destinationPath}`;
-    } catch (error) {
-      return error;
-    }
+    // Mehrseitige Scans nie als ZIP: einzelne Seiten ablegen, dann kopieren.
+    const files = await scanFiles.finishScan(fileInfo);
+    return files.length > 0 ? scanFiles.copyScan(files) : undefined;
   },
 
   /**
