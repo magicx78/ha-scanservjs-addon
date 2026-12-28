@@ -1,26 +1,7 @@
 /* eslint-disable no-unused-vars */
 const options = { paths: ['/usr/lib/scanservjs', '/usr/lib/scanservjs/server'] };
-const fs = require('fs/promises');
-const os = require('os');
 const path = require('path');
-const { execFile } = require('child_process');
-
-const MERGE_PAGES = process.env.PAPERLESS_MERGE_SCRIPT || '/opt/scanservjs-paperless/merge-pages.sh';
-
-// Dateitypen, die Paperless-ngx im consume-Ordner annimmt (ohne Office/Mail,
-// die nur mit Tika/Gotenberg gehen). ZIP gehoert ausdruecklich NICHT dazu.
-const PAPERLESS_EXTENSIONS = new Set([
-  '.pdf', '.tif', '.tiff', '.jpg', '.jpeg', '.png', '.gif', '.webp', '.txt'
-]);
-
-function logCopy(level, message) {
-  const line = `[paperless-copy] ${message}`;
-  if (level === 'error') {
-    console.error(line);
-  } else {
-    console.log(line);
-  }
-}
+const scanFiles = require(process.env.SCAN_FILES_MODULE || '/opt/scanservjs-paperless/scan-files.js');
 
 // scanservjs 3.0.3 schreibt Pipeline-Eingaben ohne 'error'-Handler auf stdin.
 // Beendet sich der Kindprozess vorher, wirft Node einen unbehandelten EPIPE
@@ -35,86 +16,10 @@ process.on('uncaughtException', (error) => {
   process.exit(1);
 });
 
-function run(file, args) {
-  return new Promise((resolve, reject) => {
-    execFile(file, args, { maxBuffer: 16 * 1024 * 1024 }, (error, stdout, stderr) => {
-      if (error) {
-        error.message = `${error.message}\n${stderr}`;
-        reject(error);
-      } else {
-        resolve(stdout.toString());
-      }
-    });
-  });
-}
-
-/**
- * Packt ein scanservjs-ZIP (mehrere Einzelseiten) aus und fuegt die Seiten
- * zu einer Datei zusammen (bevorzugt PDF, sonst mehrseitige TIF).
- * @param {string} zipPath
- * @param {string} workDir
- * @returns {Promise.<string>} Pfad der zusammengefuegten Datei
- */
-async function mergeZip(zipPath, workDir) {
-  const AdmZip = require(require.resolve('adm-zip', options));
-  const zip = new AdmZip(zipPath);
-  const entries = zip.getEntries()
-    .filter(e => !e.isDirectory)
-    .map(e => e.entryName)
-    .filter(name => PAPERLESS_EXTENSIONS.has(path.extname(name).toLowerCase()))
-    .filter(name => !['.pdf', '.txt'].includes(path.extname(name).toLowerCase()))
-    .sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
-
-  if (entries.length === 0) {
-    throw new Error(`ZIP enthaelt keine Bildseiten: ${zipPath}`);
-  }
-
-  const pagesDir = path.join(workDir, 'pages');
-  await fs.mkdir(pagesDir, { recursive: true });
-  const pages = [];
-  for (const [index, name] of entries.entries()) {
-    const target = path.join(pagesDir, `page-${String(index + 1).padStart(4, '0')}${path.extname(name).toLowerCase()}`);
-    await fs.writeFile(target, zip.getEntry(name).getData());
-    pages.push(target);
-  }
-
-  const outBase = path.join(workDir, path.basename(zipPath, path.extname(zipPath)));
-  const stdout = await run(MERGE_PAGES, [outBase, ...pages]);
-  const merged = stdout.trim().split('\n').filter(l => l.length > 0).pop();
-  if (!merged) {
-    throw new Error('merge-pages.sh lieferte keine Datei');
-  }
-  logCopy('info', `${entries.length} Seiten aus ${path.basename(zipPath)} zusammengefuegt: ${path.basename(merged)}`);
-  return merged;
-}
-
-/**
- * Kopiert atomar (erst versteckte Temp-Datei, dann rename), damit Paperless
- * nie eine halb geschriebene Datei sieht.
- * @param {string} source
- * @param {string} destinationDir
- * @returns {Promise.<string>}
- */
-async function copyAtomic(source, destinationDir) {
-  const name = path.basename(source);
-  const destination = path.join(destinationDir, name);
-  const temp = path.join(destinationDir, `.${name}.part`);
-  try {
-    await fs.copyFile(source, temp);
-    await fs.rename(temp, destination);
-  } catch (error) {
-    await fs.rm(temp, { force: true }).catch(() => {});
-    throw error;
-  }
-  return destination;
-}
-
 /**
  * Einzelblatt-Modus: Pipelines, die je gescannter Seite ein eigenes PDF
- * erzeugen. scanservjs 3.0.3 packt mehrere Ausgabedateien in ein ZIP; ein ZIP
- * aus lauter PDFs entsteht nur durch diese Pipelines (die Standard-PDF-
- * Pipelines liefern immer genau eine Datei). afterScan erkennt das am Inhalt
- * und legt jede Seite als eigenes Dokument im consume-Ordner ab.
+ * erzeugen. scanservjs 3.0.3 packt mehrere Ausgabedateien in ein ZIP;
+ * afterScan loest es sofort wieder in einzelne Seiten auf (scan-files.js).
  * Die Seiten werden ueber eine Zaehlvariable nummeriert, damit die
  * Reihenfolge des Stapels erhalten bleibt.
  */
@@ -136,57 +41,6 @@ const SINGLE_SHEET_PIPELINES = [
     ]
   }
 ];
-
-/**
- * Liefert die PDF-Eintraege eines ZIPs in Stapelreihenfolge, wenn das ZIP
- * ausschliesslich PDFs enthaelt (Einzelblatt-Pipeline), sonst null.
- * @param {string} zipPath
- * @returns {{zip: any, names: string[]}|null}
- */
-function singleSheetEntries(zipPath) {
-  const AdmZip = require(require.resolve('adm-zip', options));
-  const zip = new AdmZip(zipPath);
-  const names = zip.getEntries()
-    .filter(e => !e.isDirectory)
-    .map(e => e.entryName);
-  if (names.length === 0 || !names.every(n => path.extname(n).toLowerCase() === '.pdf')) {
-    return null;
-  }
-  names.sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
-  return { zip, names };
-}
-
-/**
- * Kopiert jede Seite eines Einzelblatt-ZIPs als eigenes PDF
- * (<scan>_p01.pdf, <scan>_p02.pdf, ...) atomar in den Zielordner.
- * @param {string} zipPath
- * @param {{zip: any, names: string[]}} sheets
- * @param {string} workDir
- * @param {string} destinationDir
- * @returns {Promise.<string[]>} kopierte Zielpfade
- */
-async function copySingleSheets(zipPath, sheets, workDir, destinationDir) {
-  const base = path.basename(zipPath, path.extname(zipPath));
-  const width = Math.max(2, String(sheets.names.length).length);
-  const staged = [];
-  // Erst alle Seiten auspacken; erst danach kopieren, damit ein kaputtes ZIP
-  // nicht zu einem halben Stapel im consume-Ordner fuehrt.
-  for (const [index, name] of sheets.names.entries()) {
-    const data = sheets.zip.getEntry(name).getData();
-    if (!data || data.length === 0) {
-      throw new Error(`Seite ${name} im ZIP ist leer`);
-    }
-    const target = path.join(workDir, `${base}_p${String(index + 1).padStart(width, '0')}.pdf`);
-    await fs.writeFile(target, data);
-    staged.push(target);
-  }
-  await fs.mkdir(destinationDir, { recursive: true });
-  const copied = [];
-  for (const file of staged) {
-    copied.push(await copyAtomic(file, destinationDir));
-  }
-  return copied;
-}
 
 let routesHooked = false;
 let addonApi = null;
@@ -281,59 +135,12 @@ function startScanPrinter(config) {
       extraPipelines: SINGLE_SHEET_PIPELINES,
       filename: () => config.filename(),
       outputDir: () => config.outputDirectory,
-      copy: fileInfo => copyToTarget(fileInfo),
+      storePages: scanFiles.storePages,
+      copy: files => scanFiles.copyScan(files),
       record: (fileInfo, copied, extra) => recordScan(fileInfo, copied, extra)
     });
   } catch (error) {
     console.error(`[ha-scan] Scan-Drucker nicht gestartet: ${error.message}`);
-  }
-}
-
-/**
- * Kopie eines fertigen Scans nach copy_scans_to (Paperless).
- * @param {FileInfo} fileInfo
- * @returns {Promise.<any>}
- */
-async function copyToTarget(fileInfo) {
-  const destinationDir = process.env.COPY_SCANS_TO;
-  if (!destinationDir) {
-    return undefined;
-  }
-  const extension = path.extname(fileInfo.fullname).toLowerCase();
-  let workDir = null;
-  try {
-    let source = fileInfo.fullname;
-
-    if (extension === '.zip') {
-      workDir = await fs.mkdtemp(path.join(os.tmpdir(), 'paperless-copy-'));
-      const sheets = singleSheetEntries(fileInfo.fullname);
-      if (sheets) {
-        // Einzelblatt-Pipeline: jede Seite wird ein eigenes Dokument.
-        const copied = await copySingleSheets(fileInfo.fullname, sheets, workDir, destinationDir);
-        logCopy('info', `Einzelblatt-Stapel ${fileInfo.name}: ${copied.length} Dokumente nach ${destinationDir} kopiert`);
-        return `Copied ${copied.length} single sheets to ${destinationDir}`;
-      }
-      // Mehrseitiger Scan mit Bild-Pipeline: scanservjs packt die Seiten in
-      // ein ZIP, das Paperless ignoriert. Zu einer Datei zusammenfuegen.
-      source = await mergeZip(fileInfo.fullname, workDir);
-    } else if (!PAPERLESS_EXTENSIONS.has(extension)) {
-      logCopy('info', `${fileInfo.name} nicht kopiert: Dateityp ${extension || '<ohne>'} nimmt Paperless nicht an`);
-      return `Not copied: unsupported type ${extension}`;
-    }
-
-    await fs.mkdir(destinationDir, { recursive: true });
-    const destinationPath = await copyAtomic(source, destinationDir);
-    logCopy('info', `kopiert nach ${destinationPath}`);
-    return `Copied to ${destinationPath}`;
-  } catch (error) {
-    // Nie das ZIP als Ersatz kopieren: lieber nichts als eine Datei, die
-    // Paperless liegen laesst. Der Scan bleibt im scanservjs-Ausgabeordner.
-    logCopy('error', `Kopie von ${fileInfo.name} nach ${destinationDir} fehlgeschlagen: ${error.message}`);
-    return error;
-  } finally {
-    if (workDir) {
-      await fs.rm(workDir, { recursive: true, force: true }).catch(() => {});
-    }
   }
 }
 
@@ -397,7 +204,7 @@ module.exports = {
     The overall output of the pipelines (i.e. the last pipeline output) must be a
     list of the files you want kept. The convention is to output files of the form
     `scan-0000.ext` but it's convention only. You can output whatever you want. If
-    multiple files are output then the results will be zipped into a single file.
+    multiple files are output, the add-on stores them as single pages (_p01, _p02).
  
     Each command is executed with the CWD set to the temporary location so no
     directory traversal is required. Pipeline commands are always read from this
@@ -481,9 +288,10 @@ module.exports = {
    * @returns {Promise.<any>}
    */
   async afterScan(fileInfo) {
-    const result = await copyToTarget(fileInfo);
+    const files = await scanFiles.finishScan(fileInfo);
+    const result = files.length > 0 ? await scanFiles.copyScan(files) : undefined;
     const copied = typeof result === 'string' && result.startsWith('Copied') ? result.replace(/^Copied (to )?/, '') : '';
-    await recordScan(fileInfo, copied);
+    await recordScan(fileInfo, copied, { files: files.map(f => path.basename(f)) });
     return result;
   },
 

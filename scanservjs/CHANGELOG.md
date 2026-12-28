@@ -1,5 +1,12 @@
 # Änderungsprotokoll
 
+## 1.12.0
+
+- Kein Format erzeugt mehr eine ZIP-Datei, auch nicht in der Dateiliste und beim Drucker „HA-Scan“. Mehrere Seiten liegen einzeln als `…_p01`, `…_p02` usw.
+- In Paperless kommt bei „PDF Einzelblaetter“ je Seite ein Dokument an, bei JPG, PNG und TIF der ganze Scan als ein PDF.
+- Schnellscan und Verlauf verlinken jede Seite; das Ereignis `scanservjs_scan_completed` nennt alle Dateien (`files`).
+- Schon vorhandene ZIP-Dateien im Ausgabeordner bleiben unverändert.
+
 ## 1.11.0
 
 **Behoben**

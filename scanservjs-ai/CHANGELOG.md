@@ -1,5 +1,9 @@
 # Änderungsprotokoll
 
+## 2.7.4
+
+- Mehrseitige Scans aus der Oberfläche landen nicht mehr als ZIP im Paperless-Ordner: PDF-Einzelseiten kommen einzeln an, Bilder als ein PDF.
+
 ## 2.7.3
 
 **Behoben**

@@ -1,6 +1,6 @@
 # scanservjs Scan Server – Dokumentation
 
-Stand: App-Version 1.11.0 (Home Assistant nennt Add-ons seit 2026.2 „Apps“). Alle Optionen stehen in `config.yaml`; hier sind sie nach Thema geordnet. Optionales ist standardmäßig aus; an sind nur Design, Verlauf und die Meldungen an Home Assistant.
+Stand: App-Version 1.12.0 (Home Assistant nennt Add-ons seit 2026.2 „Apps“). Alle Optionen stehen in `config.yaml`; hier sind sie nach Thema geordnet. Optionales ist standardmäßig aus; an sind nur Design, Verlauf und die Meldungen an Home Assistant.
 
 ## Erster Start
 
@@ -39,11 +39,11 @@ generic_scanner_ip: "<IP-DES-SCANNERS>"
 | `output_dir` (`/share/scanservjs/output`) | Dauerhafter Ordner für fertige Scans; leer = im Container, nach Neustart weg. |
 | `single_sheet_pipelines` (an) | Ergänzt die Formate „PDF Einzelblaetter (JPG \| je Seite ein Dokument)“ und die verlustfreie Variante. |
 
-Nur Dateitypen, die Paperless annimmt (PDF, TIF, JPG, PNG, GIF, WebP, TXT), werden nach `copy_scans_to` kopiert. Mehrseitige Ergebnisse werden zu einem mehrseitigen PDF zusammengefügt (Rückfall: TIF), nie als ZIP geliefert; die Kopie ist atomar. Schlägt das Zusammenfügen bei Brother-ADF-Scans fehl, bleiben alle Seiten in `<name>_pages/` und nichts wird kopiert. Brother-Tastenscans nach `/share/paperless…` werden von TIFF nach JPG gewandelt.
+Nur Dateitypen, die Paperless annimmt (PDF, TIF, JPG, PNG, GIF, WebP, TXT), werden nach `copy_scans_to` kopiert. Es entsteht bei keiner Einstellung ein ZIP: Mehrere Seiten als JPG, PNG oder TIF liegen in der Dateiliste einzeln (`scan_<Zeit>_p01.jpg`, `_p02.jpg`, …) und kommen in `copy_scans_to` als ein mehrseitiges PDF an (Rückfall: TIF); die Kopie ist atomar. Schlägt das Zusammenfügen bei Brother-ADF-Scans fehl, bleiben alle Seiten in `<name>_pages/` und nichts wird kopiert. Brother-Tastenscans nach `/share/paperless…` werden von TIFF nach JPG gewandelt.
 
 Empfehlung für Paperless: Standarddokumente als `PDF (JPG | @:pipeline.medium-quality)` mit 300 dpi, Text in Graustufen, Farbe nur bei Bedarf.
 
-**Einzelblatt-Stapel:** Stapel in den Einzug legen, Quelle `Automatic Document Feeder`, Batch-Modus `Auto (Collate standard)` oder `Auto`, Format „PDF Einzelblaetter …“. Jede Seite kommt als `scan_<Zeit>_p01.pdf`, `_p02.pdf`, … an. Die ZIP-Datei mit allen Seiten bleibt nur in der scanservjs-Dateiliste. Leere Rückseiten werden nicht entfernt.
+**Einzelblatt-Stapel:** Stapel in den Einzug legen, Quelle `Automatic Document Feeder`, Batch-Modus `Auto (Collate standard)` oder `Auto`, Format „PDF Einzelblaetter …“. Jede Seite kommt als `scan_<Zeit>_p01.pdf`, `_p02.pdf`, … an. Dieselben einzelnen Dateien stehen in der scanservjs-Dateiliste. Leere Rückseiten werden nicht entfernt.
 
 ## Brother (optional)
 
@@ -126,7 +126,7 @@ Ablauf je Auftrag:
 
 1. CUPS wandelt den Auftrag in ein PDF, das Backend `scaninbox` legt es in `/data/scanprinter/inbox`.
 2. Ghostscript rastert das PDF mit Auflösung und Farbmodus wie ein Scanner (Format `original` behält das PDF).
-3. Dieselbe scanservjs-Pipeline wie in der Oberfläche erzeugt das Ergebnis; mehrere Dateien werden wie bei scanservjs ein ZIP.
+3. Dieselbe scanservjs-Pipeline wie in der Oberfläche erzeugt das Ergebnis; mehrere Dateien werden einzeln abgelegt (`_p01`, `_p02`, …).
 4. Die Datei liegt im scanservjs-Ausgabeordner (`output_dir`, Tab **Dateien**) als `scan_<Datum Zeit>_<Dokumentname>.<Endung>`.
 5. Wie bei einem Scan: Kopie nach `copy_scans_to` (wenn `scan_printer_copy_to_target`), Eintrag im **Verlauf** (Quelle „Drucker HA-Scan“) und Ereignis `scanservjs_scan_completed` mit `source: HA-Scan` und `title`.
 
