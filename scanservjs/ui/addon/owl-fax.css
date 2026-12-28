@@ -6,6 +6,8 @@
 /* Eingebaute Variablen der Seite auf die Marken-Tokens legen */
 :root {
   --fg: var(--text); --card: var(--surface); --line: var(--border);
+  /* Marken-Wert .52 ist fuer kleine Hinweistexte zu dunkel */
+  --muted: rgba(200,240,170,.74);
   --accent: var(--acid); --err: var(--pink); --ok: var(--acid);
 }
 [hidden] { display: none !important; }
@@ -26,6 +28,8 @@ section.owl-card { min-width: 0; border-radius: var(--radius-card); backdrop-fil
 
 /* Abschnittskopf "01 · Name": Nummer zaehlt nur sichtbare Abschnitte */
 section:not([hidden]) { counter-increment: owl-section; }
+h2.section-label .num { white-space: nowrap; }
+h2.section-label { line-height: 1.6; }
 h2.section-label .num::before { content: counter(owl-section, decimal-leading-zero); }
 h2.section-label .num::after { content: " \00B7"; color: var(--acid); }
 
@@ -37,10 +41,9 @@ h2.section-label .num::after { content: " \00B7"; color: var(--acid); }
 select.owl-input option { background: var(--bg); }
 .row { gap: 4px 24px; }
 .row > .owl-check { font-weight: 400; }
-.muted { color: var(--muted); }
+.muted { color: var(--muted); font-weight: 400; }
 #send { margin-top: 20px; }
 .job .actions .owl-input { flex: 1 1 200px; width: auto; }
-.job .actions button { margin-top: 6px; }
 .job strong { font-weight: 600; color: var(--text-strong); }
 .msg { font-family: var(--font-mono); font-size: var(--fs-mono); }
 .owl-table-wrap { margin-top: 8px; }
@@ -49,17 +52,23 @@ pre { background: transparent; border: 0; padding: 0; font-size: 12px; }
 /* Schnellscan und Verlauf */
 header .btn-ghost + .btn-ghost { margin-left: 0; }
 .presets .btn-ghost[aria-pressed="true"], .tabs .btn-ghost[aria-selected="true"] { outline: none; background: var(--acid); border-color: var(--acid); color: var(--on-acid, #000); }
-.check-list .owl-check, label.inline { font-weight: 400; }
+.check-list .owl-check, label.inline { font-weight: 400; margin: 0; }
+.check-list { gap: 0 24px; }
 .batch { border-color: var(--acid); border-radius: var(--radius-card); }
 .result img, .batch img, .thumb { border-color: var(--border); }
 .tag.ok { color: var(--acid); } .tag.err { color: var(--pink); }
-#scan { margin-top: 20px; }
+main .actions { margin-top: 20px; }
+main .actions button { margin-top: 0; }
+.job .actions { margin-top: 10px; }
 code { font-family: var(--font-mono); }
 
 @media (max-width: 600px) {
-  header.owl-nav { padding: 10px 16px; }
+  /* Kopfleiste nicht mitscrollen: sie ist hier zwei Zeilen hoch */
+  header.owl-nav { position: static; padding: 10px 12px; gap: 8px; }
+  header.owl-nav .btn-sm { padding: 6px 12px; letter-spacing: .08em; }
+  .owl-logo { letter-spacing: .1em; margin-right: 4px; }
   .owl-status { margin-left: 0; order: 3; width: 100%; gap: 14px; }
   section.owl-card { padding: 20px 16px; }
   main { padding: 20px 12px 48px; }
-  .owl-table th, .owl-table td { padding: 8px 6px; }
+  table.owl-table td { padding: 3px 12px; }
 }
