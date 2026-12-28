@@ -1,6 +1,6 @@
 # scanservjs Scan Server – Dokumentation
 
-Stand: App-Version 1.12.0 (Home Assistant nennt Add-ons seit 2026.2 „Apps“). Alle Optionen stehen in `config.yaml`; hier sind sie nach Thema geordnet. Optionales ist standardmäßig aus; an sind nur Design, Verlauf und die Meldungen an Home Assistant.
+Stand: App-Version 1.13.0 (Home Assistant nennt Add-ons seit 2026.2 „Apps“). Alle Optionen stehen in `config.yaml`; hier sind sie nach Thema geordnet. Optionales ist standardmäßig aus; an sind nur Design, Verlauf und die Meldungen an Home Assistant.
 
 ## Erster Start
 
@@ -195,7 +195,7 @@ Die App meldet über die Supervisor-API (kein Token nötig):
 | Ereignis | Daten |
 | :--- | :--- |
 | `scanservjs_scan_completed` | `file`, `size`, `preset`, `copied`, `time`, `source` (`scan` oder `HA-Scan`), `title` (Dokumentname beim Drucker HA-Scan) |
-| `scanservjs_fax_received` | `sender`, `number`, `pages`, `file`, `copied`, `time` |
+| `scanservjs_fax_received` | `sender`, `number`, `pages`, `file`, `copied`, `time`, `image` (Vorschaubild oder leer), `link` (Seite der App) |
 | `scanservjs_fax_sent` | `number`, `pages`, `source`, `time` |
 | `scanservjs_fax_failed` | `number`, `pages`, `source`, `message`, `time` (beim Empfang `direction: receive`) |
 
@@ -209,7 +209,9 @@ Die Sensoren werden von der App gesetzt (nicht über eine Integration); nach ein
 
 `fax_receive_notify` (Standard an) zeigt zusätzlich eine Benachrichtigung in HA je empfangenem Fax.
 
-**Aufs Handy:** Blueprint [`blueprints/automation/scanservjs/fax_empfangen_benachrichtigen.yaml`](../blueprints/automation/scanservjs/fax_empfangen_benachrichtigen.yaml) importieren (Einstellungen → Automationen & Szenen → Blueprints → Blueprint importieren, URL der Datei auf GitHub), Handy wählen, fertig. Ohne Blueprint im Automationseditor: Auslöser *Manuelles Ereignis* `scanservjs_fax_received`, Aktion *Benachrichtigung über die Companion-App*.
+**Aufs Handy:** Blueprint [`blueprints/automation/scanservjs/fax_empfangen_benachrichtigen.yaml`](../blueprints/automation/scanservjs/fax_empfangen_benachrichtigen.yaml) importieren (Einstellungen → Automationen & Szenen → Blueprints → Blueprint importieren, URL der Datei auf GitHub), Handy wählen, fertig. Antippen öffnet die App. Wer den Blueprint schon nutzt: im Menü des Blueprints *Erneut importieren* wählen, damit das Vorschaubild erscheint. Ohne Blueprint im Automationseditor: Auslöser *Manuelles Ereignis* `scanservjs_fax_received`, Aktion *Benachrichtigung über die Companion-App*.
+
+**Vorschaubild (ab 1.13.0, `fax_receive_preview`, Standard an):** Die App legt die erste Seite jedes empfangenen Faxes als Bild unter `/media/.scanservjs-fax/` ab, der Blueprint zeigt es in der Benachrichtigung. Das Bild ist nur mit einer HA-Anmeldung abrufbar, hat einen zufälligen Namen, erscheint nicht im Medienbrowser und wird nach 48 Stunden gelöscht (in dieser Zeit ist es in HA-Backups mit dem Ordner `media` enthalten). Lässt sich das Bild nicht erzeugen, kommt die Benachrichtigung ohne Bild. Auf dem iPhone steuert *Einstellungen → Mitteilungen → Vorschauen zeigen*, ob es auf dem Sperrbildschirm zu sehen ist.
 
 ## Design „IoT OWL“ (`ui_theme`, Standard `owl`)
 

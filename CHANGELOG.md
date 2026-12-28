@@ -13,6 +13,12 @@
 ### Changed
 - Dokumentation: Haupt-README auf Deutsch neu gestaltet (Banner `docs/images/readme-banner.svg`, Badge-Zeile, Abschnitte 01 bis 06) und an den Stand von scanservjs 1.8.0 angeglichen. Die ausfuehrliche Optionsreferenz steht neu in `scanservjs/DOCS.md`. Kein Code, keine Konfiguration und keine Version geaendert.
 
+## [scanservjs 1.13.0] - 2026-12-28
+
+### Added (scanservjs)
+- Option `fax_receive_preview` (Standard an): Vorschaubild der ersten Seite je empfangenem Fax unter `/media/.scanservjs-fax/` (nur mit HA-Anmeldung abrufbar, zufaelliger Name, nach 48 h geloescht). Das Ereignis `scanservjs_fax_received` nennt es als `image`, dazu `link` zur App.
+- Blueprint `fax_empfangen_benachrichtigen.yaml`: Vorschaubild (abschaltbar), Antippen oeffnet die App. Funktioniert weiter mit aelteren Versionen, dann ohne Bild.
+
 ## [scanservjs 1.12.0 / scanservjs-ai 2.7.5] - 2026-12-28
 
 ### Changed

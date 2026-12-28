@@ -1,5 +1,10 @@
 # Änderungsprotokoll
 
+## 1.13.0
+
+- Fax empfangen: Die Benachrichtigung aufs Handy zeigt jetzt ein Vorschaubild der ersten Seite; Antippen öffnet die App. Dafür den Blueprint „scanservjs – Fax empfangen“ einmal neu importieren.
+- Neue Option `fax_receive_preview` (Standard an). Das Bild ist nur mit HA-Anmeldung abrufbar und wird nach 48 Stunden gelöscht.
+
 ## 1.12.0
 
 - Kein Format erzeugt mehr eine ZIP-Datei, auch nicht in der Dateiliste und beim Drucker „HA-Scan“. Mehrere Seiten liegen einzeln als `…_p01`, `…_p02` usw.
