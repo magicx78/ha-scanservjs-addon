@@ -10,7 +10,7 @@
  *   2. Dieselbe scanservjs-Pipeline wie in der Oberflaeche (PDF, OCR, JPG,
  *      Einzelblaetter) mit denselben Befehlen ausfuehren.
  *   3. Ergebnis in den scanservjs-Ausgabeordner (Dateien-Tab) legen,
- *      wie scanservjs mehrere Dateien als ZIP.
+ *      mehrere Dateien einzeln als _p01, _p02, ... (nie als ZIP).
  *   4. Optional nach copy_scans_to kopieren (gleiche Funktion wie bei Scans),
  *      in den Verlauf eintragen und an Home Assistant melden.
  * Fehlerhafte Auftraege landen in /data/scanprinter/failed (die letzten 20).
@@ -97,15 +97,6 @@ function defaultChain() {
   }
 }
 
-function defaultZip(target, files) {
-  const AdmZip = require(require.resolve('adm-zip', SCANSERVJS_PATHS));
-  const zip = new AdmZip();
-  for (const file of files) {
-    zip.addLocalFile(file);
-  }
-  zip.writeZip(target);
-}
-
 /** PDF -> page-0001.tif ... (Aufloesung und Farbmodus wie beim Scan). */
 async function rasterize(pdf, workDir, settings) {
   await execFileP('gs', ['-q', '-dSAFER', '-dBATCH', '-dNOPAUSE', `-sDEVICE=${gsDevice(settings.mode)}`,
@@ -162,7 +153,8 @@ async function destinationFor(outputDir, base, name, extension) {
  * @param {object[]} [deps.extraPipelines]     Einzelblatt-Pipelines (auch wenn in der Oberflaeche aus)
  * @param {() => string} deps.filename         config.filename()
  * @param {() => string} deps.outputDir        config.outputDirectory
- * @param {(fileInfo: object) => Promise<any>} deps.copy     Kopie nach copy_scans_to
+ * @param {(files: string[], outputDir: string, base: string) => Promise<string[]>} deps.storePages  mehrere Dateien ablegen
+ * @param {(files: string[]) => Promise<any>} deps.copy      Kopie nach copy_scans_to
  * @param {(fileInfo: object, copied: string, extra: object) => Promise<any>} deps.record  Verlauf + HA
  */
 function createProcessor(deps) {
@@ -170,7 +162,6 @@ function createProcessor(deps) {
   const inbox = path.join(dataDir, 'inbox');
   const failedDir = path.join(dataDir, 'failed');
   const chain = deps.chain || defaultChain();
-  const zip = deps.zip || defaultZip;
   const raster = deps.rasterize || rasterize;
   const defaults = deps.defaults || defaultsFromEnv();
   let busy = false;
@@ -229,26 +220,26 @@ function createProcessor(deps) {
         }
         extension = pipeline.extension;
       }
-      let source = outputs[0];
-      if (outputs.length > 1) {
-        source = path.join(workDir, 'archive.zip');
-        zip(source, outputs);
-        extension = 'zip';
-      }
       const outputDir = deps.outputDir();
       await fs.mkdir(outputDir, { recursive: true });
-      const destination = await destinationFor(outputDir, deps.filename(), settings.name, extension);
-      await moveFile(source, destination);
-      const size = (await fs.stat(destination)).size;
-      const fileInfo = { name: path.basename(destination), fullname: destination, size, extension: `.${extension}` };
+      const base = deps.filename();
+      let files;
+      if (outputs.length > 1) {
+        files = await deps.storePages(outputs, outputDir, settings.name ? `${base}_${settings.name}` : base);
+      } else {
+        files = [await destinationFor(outputDir, base, settings.name, extension)];
+        await moveFile(outputs[0], files[0]);
+      }
+      const size = (await fs.stat(files[0])).size;
+      const fileInfo = { name: path.basename(files[0]), fullname: files[0], size, extension: path.extname(files[0]) };
       let copied = '';
       if (settings.copy) {
-        const result = await deps.copy(fileInfo);
+        const result = await deps.copy(files);
         if (typeof result === 'string' && result.startsWith('Copied')) {
           copied = result.replace(/^Copied (to )?/, '');
         }
       }
-      await deps.record(fileInfo, copied, { source: 'HA-Scan', title: meta.title || '' });
+      await deps.record(fileInfo, copied, { source: 'HA-Scan', title: meta.title || '', files: files.map(f => path.basename(f)) });
       await fs.rm(pdf, { force: true });
       await fs.rm(metaFile, { force: true });
       const entry = { id, file: fileInfo.name, settings, copied };

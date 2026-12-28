@@ -122,7 +122,7 @@ test('Alle Aufrufe von opt nennen eine Option aus config.yaml', () => {
 });
 
 test('Gemeinsame Skripte sind in beiden Addons gleich', () => {
-  for (const file of ['brother-skey/common.sh', 'paperless/merge-pages.sh']) {
+  for (const file of ['brother-skey/common.sh', 'paperless/merge-pages.sh', 'paperless/scan-files.js']) {
     assert.equal(fs.readFileSync(path.join(ADDON, '..', 'scanservjs-ai', file), 'utf8'), fs.readFileSync(path.join(ADDON, file), 'utf8'),
       `${file}: Aenderung auch nach scanservjs-ai kopieren`);
   }

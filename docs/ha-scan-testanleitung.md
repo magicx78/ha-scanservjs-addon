@@ -44,8 +44,8 @@ lp -d HA-Scan -t "Test Rechnung OCR Grau" /usr/share/cups/data/testprint
 | :--- | :--- | :--- |
 | 1 | `Test Brief` | `scan_<Datum Zeit>_Test Brief.pdf`, Farbe, 300 dpi, Kopie in `copy_scans_to` |
 | 2 | `Test Rechnung OCR Grau` | `..._Test Rechnung.pdf`, durchsuchbar (Text markierbar), Graustufen |
-| 3 | `Test Stapel Einzelblatt` | `..._Test Stapel.zip` im Dateien-Tab; in `copy_scans_to` je Seite `..._p01.pdf`, `..._p02.pdf` |
-| 4 | `Test Foto JPG 150dpi OhnePaperless` | `..._Test Foto.jpg` (oder `.zip` bei mehreren Seiten), **keine** Kopie in `copy_scans_to` |
+| 3 | `Test Stapel Einzelblatt` | je Seite `..._Test Stapel_p01.pdf`, `..._p02.pdf`, im Dateien-Tab und in `copy_scans_to` |
+| 4 | `Test Foto JPG 150dpi OhnePaperless` | `..._Test Foto.jpg` (bei mehreren Seiten `..._p01.jpg`, `..._p02.jpg`), **keine** Kopie in `copy_scans_to` |
 | 5 | `Test Plan Original` | `..._Test Plan.pdf` unverändert (Vektor, Text wie im Original) |
 | 6 | `Test Brief` mit „Schwarzweiß/Graustufen“ im Druckdialog | wie 1, aber Graustufen (nur bei `scan_printer_mode: auto`) |
 
