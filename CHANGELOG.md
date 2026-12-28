@@ -13,7 +13,7 @@
 ### Changed
 - Dokumentation: Haupt-README auf Deutsch neu gestaltet (Banner `docs/images/readme-banner.svg`, Badge-Zeile, Abschnitte 01 bis 06) und an den Stand von scanservjs 1.8.0 angeglichen. Die ausfuehrliche Optionsreferenz steht neu in `scanservjs/DOCS.md`. Kein Code, keine Konfiguration und keine Version geaendert.
 
-## [scanservjs 1.12.0 / scanservjs-ai 2.7.4] - 2026-12-28
+## [scanservjs 1.12.0 / scanservjs-ai 2.7.5] - 2026-12-28
 
 ### Changed
 - Kein ZIP mehr, bei keinem Format: `afterScan` loest das ZIP, in das scanservjs mehrere Ausgabedateien packt, sofort in `<scan>_p01.<endung>`, `<scan>_p02.<endung>` usw. auf und loescht es. HA-Scan legt mehrere Dateien direkt einzeln ab. Laesst sich ein ZIP nicht lesen, bleibt es im Ausgabeordner (kein Scan geht verloren), wird aber nie kopiert.
@@ -25,6 +25,11 @@
 
 ### Fixed (scanservjs-ai)
 - Mehrseitige Web-Scans mit JPG/PNG/TIF wurden als ZIP in den Paperless-Ordner kopiert.
+
+## [scanservjs-ai 2.7.4] - 2026-12-28
+
+### Changed (scanservjs-ai)
+- KI-Prompts, Beispiele und Tests: weitere feste Vorgaben durch neutrale Platzhalter ersetzt (auch in `paperless-ai`). Pflicht-Tag bei Lohnabrechnungen ist jetzt `Lohn`.
 
 ## [scanservjs 1.11.1] - 2026-12-28
 

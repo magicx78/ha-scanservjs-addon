@@ -32,10 +32,10 @@ Du extrahierst Tags, Personen und Firmen aus einem deutschen Haushaltsdokument.
 
 ## Bekannte Stammdaten
 Personen, Orte und eigene Firmen hier ergaenzen (nicht im oeffentlichen Repository).
-Firmen   : Amazon, Musterkasse, Musterbank, Musterinkasso
+Firmen   : Amazon, Telekom, Vodafone
 
 ## Pflicht-Tags je Dokumenttyp
-- Lohn / Lohnsteuer             -> Tags MUSS [Musterbank] enthalten
+- Lohn / Lohnsteuer             -> Tags MUSS [Lohn] enthalten
 - Kranken- / Sozialversicherung -> Tags MUSS [Versicherung] enthalten
 - Rezepte                       -> Tags MUSS [Rezepte] enthalten
 - Haus-Bauakten                 -> Tags MUSS [Haus] UND den Ort enthalten
