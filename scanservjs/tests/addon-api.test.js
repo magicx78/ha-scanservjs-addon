@@ -38,9 +38,9 @@ test('cleanRequest uebernimmt nur bekannte Felder und wandelt die Aufloesung', (
 });
 
 test('cleanRequest lehnt fehlendes Geraet und Format ab', () => {
-  assert.throws(() => api.cleanRequest({ params: {}, pipeline: 'x' }), /Geraet/);
+  assert.throws(() => api.cleanRequest({ params: {}, pipeline: 'x' }), /Gerät/);
   assert.throws(() => api.cleanRequest({ params: { deviceId: 'a' } }), /Format/);
-  assert.throws(() => api.cleanRequest({ params: { deviceId: 'a', resolution: 99999 }, pipeline: 'x' }), /Aufloesung/);
+  assert.throws(() => api.cleanRequest({ params: { deviceId: 'a', resolution: 99999 }, pipeline: 'x' }), /Auflösung/);
 });
 
 test('cleanPresets vergibt IDs, prueft Namen und Standard', () => {
@@ -51,7 +51,7 @@ test('cleanPresets vergibt IDs, prueft Namen und Standard', () => {
   assert.equal(r.presets[1].id, 'abcdef12');
   assert.equal(r.defaultId, '');
   assert.throws(() => api.cleanPresets({ presets: [{ name: '', request }] }), /Name/);
-  assert.throws(() => api.cleanPresets({ presets: Array(21).fill({ name: 'x', request }) }), /Hoechstens/);
+  assert.throws(() => api.cleanPresets({ presets: Array(21).fill({ name: 'x', request }) }), /Höchstens/);
 });
 
 test('recordScan schreibt den Verlauf und meldet Ereignis und Sensor an HA', async () => {
