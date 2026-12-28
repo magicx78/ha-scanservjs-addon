@@ -170,7 +170,7 @@ Der Assistent soll jede Änderung vorher zeigen; Treiber-Lizenz (EULA), Passwör
 ## `04 /` Projektstand
 
 > [!NOTE]
-> **Aktiv in Entwicklung.** Das Haupt-Add-on steht bei Version 1.13.1, die Repository-Releases bei v2.7.0 (siehe [Änderungsprotokoll](CHANGELOG.md)).
+> **Aktiv in Entwicklung.** Das Haupt-Add-on steht bei Version 1.13.1, die Releases tragen seit v1.13.1 dieselbe Nummer (siehe [Änderungsprotokoll](CHANGELOG.md)).
 
 **Bereits umgesetzt:** Scan-Weboberfläche, Paperless-Weiterleitung ohne ZIP, Einzelblatt-Stapel, Brother-Gerätetasten, Fax senden, Fax empfangen, Fax als Netzwerkdrucker, der Drucker „HA-Scan“ (Drucken als Scan), das Design „IoT OWL“, Schnellscan mit Voreinstellungen, Scanvorschau an/aus, Verlauf für Scans und Faxe sowie Ereignisse und Sensoren in Home Assistant. Jede Änderung und zusätzlich einmal täglich wird automatisch gegen die aktuelle Home-Assistant-Version geprüft (täglich auch gegen die Beta).
 

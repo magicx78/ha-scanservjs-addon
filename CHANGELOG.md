@@ -11,6 +11,7 @@
 - `build.yaml` entfernt, Basis-Images stehen jetzt im Dockerfile. Der Supervisor meldet `build.yaml` seit 2026.04.0 als veraltet und wird die Datei spaeter nicht mehr lesen. An den gebauten Images aendert sich nichts.
 
 ### Changed
+- Releases auf GitHub tragen ab v1.13.1 die Version des Haupt-Add-ons. `release.yml` prueft den Tag nur noch gegen `scanservjs/config.yaml` und nimmt den Text aus `RELEASE_NOTES_<Tag>.md` oder `scanservjs/CHANGELOG.md`. Die Datei `VERSION` entfaellt.
 - Dokumentation: Haupt-README auf Deutsch neu gestaltet (Banner `docs/images/readme-banner.svg`, Badge-Zeile, Abschnitte 01 bis 06) und an den Stand von scanservjs 1.8.0 angeglichen. Die ausfuehrliche Optionsreferenz steht neu in `scanservjs/DOCS.md`. Kein Code, keine Konfiguration und keine Version geaendert.
 
 ## [scanservjs 1.13.1 / scanservjs-ai 2.7.6 / scanservjs-rag 1.0.27] - 2026-12-28
