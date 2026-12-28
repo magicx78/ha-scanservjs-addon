@@ -5,7 +5,7 @@
 ### Changed
 - Dokumentation: Haupt-README auf Deutsch neu gestaltet (Banner `docs/images/readme-banner.svg`, Badge-Zeile, Abschnitte 01 bis 06) und an den Stand von scanservjs 1.8.0 angeglichen. Die ausfuehrliche Optionsreferenz steht neu in `scanservjs/DOCS.md`. Kein Code, keine Konfiguration und keine Version geaendert.
 
-## [scanservjs 1.11.0 / scanservjs-ai 2.7.2 / scanservjs-rag 1.0.26] - 2026-12-28
+## [scanservjs 1.11.0 / scanservjs-ai 2.7.3 / scanservjs-rag 1.0.26] - 2026-12-28
 
 ### Fixed (scanservjs)
 - `brother_copy_file_to_target`, `brother_copy_email_to_target` und `brother_register_scanner` liessen sich nicht abschalten: ein gesetztes `false` wurde wie `true` behandelt.
