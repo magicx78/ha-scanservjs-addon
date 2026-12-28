@@ -103,7 +103,7 @@ Mit `ha_integration` (Standard an) meldet das Add-on jeden Scan und jedes Fax al
 | Add-on | Version | Wofür |
 | :--- | :--- | :--- |
 | **scanservjs Scan Server** (`scanservjs`) | 1.10.0 | Das Haupt-Add-on, ohne KI. |
-| **scanservjs + KI (Paperless-AI)** (`scanservjs_ai`) | 2.7.1 | Scanner-Web-UI mit automatischer Klassifikation per Claude (Titel, Tags, Korrespondenten für Paperless-ngx). Eigener Stand, ohne die Fax-, Design- und Verlaufsfunktionen von 1.5.0 bis 1.9.0. |
+| **scanservjs + KI (Paperless-AI)** (`scanservjs_ai`) | 2.7.2 | Scanner-Web-UI mit automatischer Klassifikation per Claude (Titel, Tags, Korrespondenten für Paperless-ngx). Eigener Stand, ohne die Fax-, Design- und Verlaufsfunktionen von 1.5.0 bis 1.9.0. |
 | **scanservjs RAG Dokumentensuche** (`scanservjs-rag`) | 1.0.25 | Lokale KI-Dokumentensuche mit Ollama und ChromaDB. |
 | **Paperless-AI** (Ordner `paperless-ai/`) | – | Kein Add-on, sondern ein Post-Consumption-Script für Paperless-ngx; siehe [`paperless-ai/README.md`](paperless-ai/README.md). |
 
