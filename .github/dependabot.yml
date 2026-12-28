@@ -14,3 +14,18 @@ updates:
     directory: "/scanservjs-ai"
     schedule:
       interval: weekly
+
+  - package-ecosystem: docker
+    directory: "/scanservjs"
+    schedule:
+      interval: weekly
+
+  - package-ecosystem: docker
+    directory: "/scanservjs-rag"
+    schedule:
+      interval: weekly
+
+  - package-ecosystem: pip
+    directory: "/scanservjs-rag/app"
+    schedule:
+      interval: weekly
