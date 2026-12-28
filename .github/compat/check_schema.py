@@ -54,6 +54,13 @@ for config in apps:
         check(translation, SCHEMA_APP_TRANSLATIONS, yaml.safe_load)
     for old in app.glob("build.*"):
         problems.append(f"{app.name}/{old.name}: veraltet, Angaben gehoeren ins Dockerfile")
+    # Home Assistant zeigt im Update-Dialog <App>/CHANGELOG.md und sucht darin
+    # genau die Zeile "## <Version>" (ohne Datum oder Klammern).
+    changelog = app / "CHANGELOG.md"
+    if not changelog.is_file():
+        problems.append(f"{app.name}/CHANGELOG.md fehlt")
+    elif f"## {data.get('version')}" not in changelog.read_text(encoding="utf-8").splitlines():
+        problems.append(f"{app.name}/CHANGELOG.md: Zeile '## {data.get('version')}' fehlt")
     dockerfile = (app / "Dockerfile").read_text(encoding="utf-8")
     # Ohne build.yaml uebergibt der Supervisor kein BUILD_FROM mehr.
     if re.search(r"^ARG\s+BUILD_FROM\s*$", dockerfile, re.M):
