@@ -6,6 +6,7 @@
 - Workflow `ha-compat.yml`: prueft jeden Pull Request, `main` und taeglich die aktuelle Home-Assistant-Version (stable, taeglich auch beta). Konfiguration gegen das Schema des Supervisors, HA-Anbindung und Blueprint gegen ein echtes Home Assistant Core, Start aller drei Apps mit den Rechten, die neue Installationen seit Supervisor 2026.12.0 vergeben.
 
 ### Fixed
+- Update-Dialog von Home Assistant zeigte „No changelog found“: Jede App hat jetzt eine eigene `CHANGELOG.md`. `ha-compat.yml` prueft, dass die aktuelle Version darin steht.
 - **scanservjs-ai 2.7.2:** Installation und Update schlugen beim Bau des Images fehl (Rueckfrage von dpkg zu `/etc/ImageMagick-6/policy.xml`). Gleiche Loesung wie in scanservjs, einschliesslich der Freigabe von `convert @-` fuer die PDF-Pipelines.
 - `build.yaml` entfernt, Basis-Images stehen jetzt im Dockerfile. Der Supervisor meldet `build.yaml` seit 2026.04.0 als veraltet und wird die Datei spaeter nicht mehr lesen. An den gebauten Images aendert sich nichts.
 
