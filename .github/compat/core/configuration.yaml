@@ -1,0 +1,30 @@
+# Minimale Konfiguration fuer den Test gegen Home Assistant Core (ha-compat.yml).
+api:
+onboarding:
+persistent_notification:
+input_text:
+  letzter_scan:
+    max: 255
+  letztes_fax:
+    max: 255
+automation:
+  - alias: Scan
+    triggers:
+      - trigger: event
+        event_type: scanservjs_scan_completed
+    actions:
+      - action: input_text.set_value
+        target:
+          entity_id: input_text.letzter_scan
+        data:
+          value: "{{ trigger.event.data.file }}"
+  - alias: Fax
+    triggers:
+      - trigger: event
+        event_type: scanservjs_fax_received
+    actions:
+      - action: input_text.set_value
+        target:
+          entity_id: input_text.letztes_fax
+        data:
+          value: "{{ trigger.event.data.file }}"
