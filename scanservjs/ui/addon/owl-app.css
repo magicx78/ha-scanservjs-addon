@@ -106,6 +106,9 @@ body { background: transparent; color: var(--text); }
 .toast-container > .toast-warning { border-left-color: var(--warn); }
 .toast-container > .toast-info { border-left-color: var(--teal); }
 
+/* Links im Text (Seite "Ueber"): Browser-Blau ist auf dem dunklen Grund unlesbar */
+.v-main a:not(.v-btn) { color: var(--acid); }
+
 /* Vorschaubild: duenner Rahmen im Akzent */
 .v-main img { outline: 1px solid var(--border); }
 

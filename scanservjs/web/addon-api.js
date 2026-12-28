@@ -73,18 +73,18 @@ function cleanRequest(input) {
   for (const key of TEXT_FIELDS) {
     if (input.params[key] !== undefined && input.params[key] !== null && input.params[key] !== '') {
       if (!isText(input.params[key])) {
-        throw new Error(`Ungueltiger Wert fuer ${key}`);
+        throw new Error(`Ungültiger Wert für ${key}`);
       }
       params[key] = input.params[key];
     }
   }
   if (!params.deviceId) {
-    throw new Error('Kein Geraet gewaehlt');
+    throw new Error('Kein Gerät gewählt');
   }
   const resolution = Number(input.params.resolution);
   if (input.params.resolution !== undefined && input.params.resolution !== '') {
     if (!Number.isFinite(resolution) || resolution < 1 || resolution > 9600) {
-      throw new Error('Ungueltige Aufloesung');
+      throw new Error('Ungültige Auflösung');
     }
     params.resolution = resolution;
   }
@@ -98,10 +98,10 @@ function cleanRequest(input) {
   }
   const filters = Array.isArray(input.filters) ? input.filters : [];
   if (filters.length > 10 || !filters.every(f => isText(f))) {
-    throw new Error('Ungueltige Filter');
+    throw new Error('Ungültige Filter');
   }
   if (!isText(input.pipeline)) {
-    throw new Error('Kein Format gewaehlt');
+    throw new Error('Kein Format gewählt');
   }
   const batch = isText(input.batch, 40) ? input.batch : 'none';
   return { params, filters, pipeline: input.pipeline, batch };
@@ -125,7 +125,7 @@ function cleanPresets(input) {
     throw new Error('Liste der Voreinstellungen fehlt');
   }
   if (input.presets.length > MAX_PRESETS) {
-    throw new Error(`Hoechstens ${MAX_PRESETS} Voreinstellungen`);
+    throw new Error(`Höchstens ${MAX_PRESETS} Voreinstellungen`);
   }
   const seen = new Set();
   const presets = input.presets.map(p => {
@@ -176,7 +176,7 @@ function postJson(port, urlPath, body, timeoutMs) {
  */
 async function forwardScan(port, body, presetName) {
   if (scanning) {
-    const error = new Error('Es laeuft schon ein Scan. Bitte warten.');
+    const error = new Error('Es läuft schon ein Scan. Bitte warten.');
     error.status = 409;
     throw error;
   }
@@ -302,7 +302,7 @@ function register(app, express, env) {
       const request = cleanRequest(req.body && req.body.request);
       const index = Number((req.body && req.body.index) || 1);
       if (!Number.isInteger(index) || index < -1 || index > 500 || index === 0) {
-        return send(res, 400, { error: 'Ungueltiger Durchgang' });
+        return send(res, 400, { error: 'Ungültiger Durchgang' });
       }
       const preset = isText(req.body.preset, 40) ? req.body.preset : '';
       if (index === 1 && Date.now() < batchOpenUntil) {

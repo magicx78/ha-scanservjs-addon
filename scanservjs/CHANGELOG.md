@@ -7,6 +7,23 @@
 - Schnellscan und Verlauf verlinken jede Seite; das Ereignis `scanservjs_scan_completed` nennt alle Dateien (`files`).
 - Schon vorhandene ZIP-Dateien im Ausgabeordner bleiben unverändert.
 
+## 1.11.1
+
+**Behoben**
+
+- Die Knöpfe unten rechts (Schnellscan, Verlauf, Fax) verdecken am Seitenende nichts mehr, z. B. das Blättern in der Dateiliste.
+- Handy: Verlauf, Faxe und Fax-Protokoll zeigen jeden Eintrag als Karte, statt Spalten rechts abzuschneiden. Auch die Dateiliste passt jetzt in die Breite.
+- Links auf der Seite „Über“ waren im Owl-Design dunkelblau auf schwarz und nicht lesbar.
+- Schnellscan rollt nach dem Scan zu Ergebnis, Fehlermeldung oder „Nächste Seite“. Bisher blieb das am Handy oft unterhalb des Bildschirms.
+- Doppelte Namen für Voreinstellungen werden abgelehnt.
+- Die angezeigte Schnellscan-Adresse zum Verlinken funktioniert jetzt auch außerhalb der aktuellen Sitzung.
+
+**Geändert**
+
+- Hinweistexte im Owl-Design sind heller und besser lesbar.
+- „Vorschau an/aus“ erscheint nur noch auf der Scan-Seite.
+- Das Fax-Protokoll zeigt deutsche Bezeichnungen, der Statuspunkt „Drucker“ sieht nicht mehr wie ein Fehler aus.
+
 ## 1.11.0
 
 **Behoben**

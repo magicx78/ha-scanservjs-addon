@@ -26,6 +26,17 @@
 ### Fixed (scanservjs-ai)
 - Mehrseitige Web-Scans mit JPG/PNG/TIF wurden als ZIP in den Paperless-Ordner kopiert.
 
+## [scanservjs 1.11.1] - 2026-12-28
+
+### Fixed (scanservjs)
+- Oberflaeche im Browser geprueft (Desktop und Handy, beide Themes): Die Knopfleiste (`web/nav.js`) verdeckt am Seitenende nichts mehr, Tabellen werden auf schmalen Bildschirmen zu Karten statt abgeschnitten, Links auf der Seite "Ueber" sind im Owl-Theme lesbar, im dunklen Standard-Theme auch die Links der Fax-Seite und die Beschriftung der Knoepfe.
+- Schnellscan rollt zu Ergebnis, Fehler und Rueckfrage ("Naechste Seite"), lehnt doppelte Namen ab und zeigt statt der sitzungsgebundenen Ingress-Adresse die LAN-Adresse.
+- Verlauf: Antworten eines schon verlassenen Reiters ueberschreiben die Anzeige nicht mehr; die Aktualisierung alle 30 s zeichnet nur bei Aenderungen neu.
+- Knopf "Vorschau an/aus" zeigt den richtigen Stand, wenn er in einem anderen Tab umgeschaltet wurde.
+
+### Changed (scanservjs)
+- Knopf "Vorschau an/aus" nur noch auf der Scan-Seite; deutsche Ereignisnamen im Fax-Protokoll; Umlaute in den Meldungen; hellere Hinweistexte im Owl-Theme.
+
 ## [scanservjs 1.11.0 / scanservjs-ai 2.7.3 / scanservjs-rag 1.0.26] - 2026-12-28
 
 ### Fixed (scanservjs)
