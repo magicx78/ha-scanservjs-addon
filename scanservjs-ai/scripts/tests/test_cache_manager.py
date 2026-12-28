@@ -53,7 +53,7 @@ class TestHybridCacheSQLite:
     def test_set_and_get_sqlite(self, mock_logger, tmp_path):
         """set() + get() → result identisch."""
         cache = HybridCache(tmp_path / "cache.db", mock_logger)
-        data = {"kategorie": "Lohn", "konfidenz": 0.95, "tags": ["Sparkasse"]}
+        data = {"kategorie": "Lohn", "konfidenz": 0.95, "tags": ["Musterbank"]}
 
         success = cache.set("hash123", data, ttl_seconds=3600)
         assert success is True
