@@ -5,17 +5,17 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Fax</title>
 <style>
-  :root { color-scheme: light dark; --bg:#fafafa; --fg:#212121; --muted:#666; --card:#fff; --line:#ddd; --accent:#1976d2; --err:#c62828; --ok:#2e7d32; }
-  @media (prefers-color-scheme: dark) { :root { --bg:#121212; --fg:#eee; --muted:#aaa; --card:#1e1e1e; --line:#333; --accent:#64b5f6; --err:#ef9a9a; --ok:#a5d6a7; } }
+  :root { color-scheme: light dark; --bg:#fafafa; --fg:#212121; --muted:#666; --card:#fff; --line:#ddd; --accent:#1976d2; --on-accent:#fff; --err:#c62828; --ok:#2e7d32; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#121212; --fg:#eee; --muted:#aaa; --card:#1e1e1e; --line:#333; --accent:#64b5f6; --on-accent:#0b1a26; --err:#ef9a9a; --ok:#a5d6a7; } }
   body { margin:0; font:15px/1.45 system-ui, sans-serif; background:var(--bg); color:var(--fg); }
   header { padding:12px 16px; border-bottom:1px solid var(--line); display:flex; gap:16px; align-items:center; }
-  header a { color:var(--accent); text-decoration:none; }
+  a { color:var(--accent); } header a { text-decoration:none; }
   main { max-width:820px; margin:0 auto; padding:16px; display:grid; gap:16px; }
   section { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:16px; }
   h1 { font-size:18px; margin:0; } h2 { font-size:16px; margin:0 0 12px; }
   label { display:block; margin:10px 0 4px; font-weight:600; }
   select, input[type=text], input[type=file] { width:100%; box-sizing:border-box; padding:8px; font:inherit; background:var(--bg); color:var(--fg); border:1px solid var(--line); border-radius:4px; }
-  button { margin-top:14px; padding:9px 18px; font:inherit; border:0; border-radius:4px; background:var(--accent); color:#fff; cursor:pointer; }
+  button { margin-top:14px; padding:9px 18px; font:inherit; border:0; border-radius:4px; background:var(--accent); color:var(--on-accent); cursor:pointer; }
   button:disabled { opacity:.5; cursor:default; }
   .muted { color:var(--muted); font-size:13px; }
   .msg { margin-top:12px; white-space:pre-wrap; } .err { color:var(--err); } .ok { color:var(--ok); }
@@ -26,6 +26,20 @@
   .job .actions input { flex:1 1 200px; width:auto; }
   .job button { margin-top:6px; } button.secondary { background:transparent; color:var(--accent); border:1px solid var(--accent); }
   html:not(.owl-js) .owl-only, html:not(.owl-js) .owl-blobs { display:none; }
+  [hidden] { display:none !important; }
+  .owl-table-wrap { overflow-x:auto; }
+  .time { white-space:nowrap; }
+  @media (max-width:600px) {
+    /* Tabellen als Karten: je Zelle eine Zeile "Spalte  Wert" (data-label), nichts wird abgeschnitten */
+    .owl-table thead { display:none; }
+    .owl-table, .owl-table tbody, .owl-table tr { display:block; }
+    .owl-table tr { padding:10px 0; border-bottom:1px solid var(--line); }
+    .owl-table tr:last-child { border-bottom:0; }
+    table.owl-table td { display:block; border:0; padding:3px 8px; overflow-wrap:anywhere; }
+    table.owl-table td[data-label] { display:grid; grid-template-columns:96px minmax(0, 1fr); gap:8px; }
+    table.owl-table td[data-label]::before { content:attr(data-label); color:var(--muted); font-size:12px; }
+    table.owl-table td.none { display:none; }
+  }
   .row { display:flex; gap:16px; flex-wrap:wrap; } .row > label { font-weight:normal; display:flex; gap:6px; align-items:center; margin:0; }
 </style>
 </head>
@@ -37,7 +51,7 @@
   <div class="owl-only owl-status" id="owl-status">
     <span class="status-item" data-k="tx" hidden><span class="status-dot ok owl-blink"></span>Senden</span>
     <span class="status-item" data-k="rx" hidden><span class="status-dot info owl-blink d1"></span>Empfang</span>
-    <span class="status-item" data-k="pr" hidden><span class="status-dot err owl-blink d2"></span>Drucker</span>
+    <span class="status-item" data-k="pr" hidden><span class="status-dot ok owl-blink d2"></span>Drucker</span>
   </div>
   <button type="button" class="owl-only owl-motion-toggle btn-ghost btn-sm" data-owl-toggle="motion" aria-pressed="false">Animationen aus</button>
 </header>
@@ -88,6 +102,17 @@
   const $ = id => document.getElementById(id);
   const msg = (text, cls) => { $('msg').textContent = text; $('msg').className = `msg ${cls || ''}`; };
   let busy = false;
+  // Tabellenzelle: label steht am Handy vor dem Wert (Tabelle als Karten)
+  const cell = (tr, label, content, cls) => {
+    const td = document.createElement('td'); td.dataset.label = label;
+    if (content instanceof Node) td.append(content); else td.textContent = content;
+    if (cls) td.className = cls; else if (content === '') td.className = 'none';
+    tr.append(td);
+  };
+  const EVENTS = {
+    sent: 'Gesendet', 'send-error': 'Sendefehler', received: 'Empfangen', 'rx-error': 'Empfangsfehler', 'copy-error': 'Kopie fehlgeschlagen',
+    'print-waiting': 'Wartet auf Nummer', 'print-discarded': 'Verworfen', 'print-expired': 'Abgelaufen', 'print-error': 'Druckerfehler', 'notify-error': 'HA-Meldung fehlgeschlagen'
+  };
 
   document.querySelectorAll('input[name=src]').forEach(r => r.addEventListener('change', () => {
     const upload = document.querySelector('input[name=src]:checked').value === 'upload';
@@ -114,7 +139,7 @@
   async function loadStatus() {
     try {
       const s = await json(await fetch(api('status')));
-      $('queue').textContent = `${s.queue.ok ? '' : 'FEHLER: '}${s.queue.text}${s.jobs.length ? `\n\nAuftraege:\n${s.jobs.join('\n')}` : ''}`;
+      $('queue').textContent = `${s.queue.ok ? '' : 'FEHLER: '}${s.queue.text}${s.jobs.length ? `\n\nAufträge:\n${s.jobs.join('\n')}` : ''}`;
       $('copyto').textContent = s.copyTo ? `Kopie gesendeter und empfangener Faxe nach: ${s.copyTo}` : 'Keine Kopie (copy_scans_to ist leer).';
       $('tx').hidden = !s.sendEnabled;
       renderWaiting(s.printer || {});
@@ -136,16 +161,18 @@
         s.received.forEach(f => {
           const tr = document.createElement('tr');
           const a = document.createElement('a'); a.href = api(`received/${encodeURIComponent(f.name)}`); a.target = '_blank'; a.textContent = f.name;
-          const td = document.createElement('td'); td.append(a); tr.append(td);
-          [new Date(f.mtime).toLocaleString('de-DE'), `${Math.round(f.size / 1024)} KB`].forEach(v => { const c = document.createElement('td'); c.textContent = v; tr.append(c); });
+          cell(tr, 'Datei', a); cell(tr, 'Empfangen', new Date(f.mtime).toLocaleString('de-DE'), 'time'); cell(tr, 'Größe', `${Math.round(f.size / 1024)} KB`, 'time');
           rb.append(tr);
         });
       }
       const tb = $('log'); tb.innerHTML = '';
       s.log.forEach(e => {
         const tr = document.createElement('tr');
-        [new Date(e.time).toLocaleString('de-DE'), e.event, e.number || '', e.pages || '', [e.source, e.file, e.message, e.job].filter(Boolean).join(' | ')]
-          .forEach(v => { const td = document.createElement('td'); td.textContent = v; tr.append(td); });
+        cell(tr, 'Zeit', new Date(e.time).toLocaleString('de-DE'), 'time');
+        cell(tr, 'Ereignis', EVENTS[e.event] || e.event);
+        cell(tr, 'Nummer', e.number || '');
+        cell(tr, 'Seiten', e.pages || '');
+        cell(tr, 'Meldung', [e.source, e.file, e.message, e.job].filter(Boolean).join(' | '));
         tb.append(tr);
       });
     } catch (e) { $('queue').textContent = `Status nicht abrufbar: ${e.message}`; }
