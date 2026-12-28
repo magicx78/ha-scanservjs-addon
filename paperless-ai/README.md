@@ -132,8 +132,8 @@ JJJJ-MM-TT_Kategorie_Beschreibung_[Tag1]...[Tag10]
 **Beispiele:**
 ```
 2024-08-13_Finanzamt_Musterstadt-Umsatzsteuer-Abrechnung-2023_[Finanzamt][Musterstadt][Umsatzsteuer][2023][Mustermann-GbR]
-2025-03-19_Krankenkasse_BKK-Krankengeld-Ende-AU_[Krankenkasse][Versicherung][BKK][Krankengeld][Mustermann]
-2024-01-00_Lohn_Musterfirma-Verdienstabrechnung-Januar-2024_[Lohn][Musterfirma][Erika-Mustermann][Sparkasse]
+2025-03-19_Krankenkasse_Musterkasse-Krankengeld-Ende-AU_[Krankenkasse][Versicherung][Musterkasse][Krankengeld][Mustermann]
+2024-01-00_Lohn_Musterfirma-Verdienstabrechnung-Januar-2024_[Lohn][Musterfirma][Erika-Mustermann]
 0000-00-00_Sonstiges_Rezept-Vanillekuchen_[Rezepte][Backen][Vanillekuchen]
 ```
 
@@ -143,7 +143,7 @@ JJJJ-MM-TT_Kategorie_Beschreibung_[Tag1]...[Tag10]
 
 | Dokumenttyp | Pflicht-Tags |
 |---|---|
-| Lohn / Lohnsteuer | `[Sparkasse]` |
+| Lohn / Lohnsteuer | `[Lohn]` |
 | Kranken- / Sozialversicherung | `[Versicherung]` |
 | Rezepte | `[Rezepte]` |
 | Haus-Bauakten | `[Haus]` und der Ort |

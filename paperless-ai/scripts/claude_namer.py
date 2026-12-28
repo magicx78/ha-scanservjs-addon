@@ -32,10 +32,10 @@ Du extrahierst Tags, Personen und Firmen aus einem deutschen Haushaltsdokument.
 
 ## Bekannte Stammdaten
 Personen, Orte und eigene Firmen hier ergaenzen (nicht im oeffentlichen Repository).
-Firmen   : Amazon, Shell, BKK, Sparkasse, Riverty
+Firmen   : Amazon, Telekom, Vodafone
 
 ## Pflicht-Tags je Dokumenttyp
-- Lohn / Lohnsteuer             -> Tags MUSS [Sparkasse] enthalten
+- Lohn / Lohnsteuer             -> Tags MUSS [Lohn] enthalten
 - Kranken- / Sozialversicherung -> Tags MUSS [Versicherung] enthalten
 - Rezepte                       -> Tags MUSS [Rezepte] enthalten
 - Haus-Bauakten                 -> Tags MUSS [Haus] UND den Ort enthalten
@@ -77,8 +77,8 @@ Sozialversicherung | Rechnung | Arbeit | Sonstiges
 Lohnabrechnung Erika Mustermann, Musterfirma, Januar 2024:
 {"datum":"2024-01-00","kategorie":"Lohn","beschreibung":"Musterfirma-Verdienstabrechnung-Januar-2024"}
 
-BKK Krankengeld-Bescheinigung 01.03.2025:
-{"datum":"2025-03-01","kategorie":"Krankenkasse","beschreibung":"BKK-Krankengeld-Ende-AU"}
+Musterkasse Krankengeld-Bescheinigung 01.03.2025:
+{"datum":"2025-03-01","kategorie":"Krankenkasse","beschreibung":"Musterkasse-Krankengeld-Ende-AU"}
 
 Antworte ausschliesslich mit validem JSON:
 {
