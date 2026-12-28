@@ -33,7 +33,7 @@
   let kind = new URLSearchParams(location.search).get('kind') || 'scan';
   const when = iso => (iso ? new Date(iso).toLocaleString('de-DE') : '');
   const kb = n => (Number.isFinite(n) ? `${Math.max(1, Math.round(n / 1024))} KB` : '');
-  const cell = (tr, content) => { const td = document.createElement('td'); if (content instanceof Node) td.append(content); else td.textContent = content == null ? '' : String(content); tr.append(td); return td; };
+  const cell = (tr, content) => { const td = document.createElement('td'); if (content instanceof Node) td.append(content); else td.textContent = content == null ? '' : String(content); td.dataset.label = HEADS[kind][tr.children.length] || ''; if (!td.childNodes.length || td.textContent === '–') td.className = 'none'; tr.append(td); return td; };
   const link = (href, text) => { const a = document.createElement('a'); a.href = href; a.target = '_blank'; a.textContent = text; return a; };
   const tag = (text, cls) => { const s = document.createElement('span'); s.className = `tag ${cls}`; s.textContent = text; return s; };
   const HINTS = {
@@ -52,7 +52,7 @@
 
   function row(e) {
     const tr = document.createElement('tr');
-    cell(tr, when(e.time));
+    cell(tr, when(e.time)).className = 'time';
     if (kind === 'scan') {
       const name = e.file || '';
       if (e.available) {
@@ -82,7 +82,9 @@
     return tr;
   }
 
+  let shown = ''; // zuletzt gezeichneter Stand, damit die 30-s-Aktualisierung nicht flackert
   async function load() {
+    const want = kind;
     document.querySelectorAll('[data-kind]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.kind === kind)));
     $('hint').textContent = HINTS[kind];
     $('preview').parentElement.hidden = kind !== 'scan';
@@ -90,14 +92,18 @@
     const htr = document.createElement('tr'); HEADS[kind].forEach(h => { const th = document.createElement('th'); th.textContent = h; htr.append(th); }); head.append(htr);
     const body = $('rows');
     try {
-      const res = await fetch(`../addon-api/history?kind=${kind}&limit=200`);
+      const res = await fetch(`../addon-api/history?kind=${want}&limit=200`);
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
-      body.innerHTML = '';
-      if (!data.entries.length) { const tr = document.createElement('tr'); const td = cell(tr, 'Noch keine Einträge.'); td.colSpan = HEADS[kind].length; body.append(tr); }
+      if (want !== kind) return; // inzwischen anderer Reiter
+      const key = JSON.stringify([kind, $('preview').checked, data.entries]);
+      if (key === shown) return;
+      shown = key; body.innerHTML = '';
+      if (!data.entries.length) { const tr = document.createElement('tr'); const td = cell(tr, 'Noch keine Einträge.'); td.colSpan = HEADS[kind].length; delete td.dataset.label; body.append(tr); }
       data.entries.forEach(e => body.append(row(e)));
     } catch (e) {
-      body.innerHTML = ''; const tr = document.createElement('tr'); cell(tr, `Verlauf nicht abrufbar: ${e.message}`).colSpan = 5; body.append(tr);
+      if (want !== kind) return;
+      shown = ''; body.innerHTML = ''; const tr = document.createElement('tr'); const td = cell(tr, `Verlauf nicht abrufbar: ${e.message}`); td.colSpan = 5; delete td.dataset.label; body.append(tr);
     }
   }
 

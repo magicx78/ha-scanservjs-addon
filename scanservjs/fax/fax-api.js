@@ -99,7 +99,7 @@ async function receiveStatus() {
   try {
     status = JSON.parse(await fs.readFile(RX_STATUS_FILE, 'utf8'));
   } catch (error) {
-    status = { init: 'Empfaenger noch nicht gestartet' };
+    status = { init: 'Empfänger noch nicht gestartet' };
   }
   return { enabled: true, ...status };
 }
@@ -255,7 +255,7 @@ function register(app, express, getOutputDir) {
   app.get('/fax-api/received/:name', async (req, res) => {
     const name = String(req.params.name || '');
     if (!RECEIVED_NAME.test(name)) {
-      return send(res, 400, { error: 'Ungueltiger Dateiname' });
+      return send(res, 400, { error: 'Ungültiger Dateiname' });
     }
     const file = path.join(RECEIVED_DIR, name);
     if (!fsSync.existsSync(file)) {
@@ -269,7 +269,7 @@ function register(app, express, getOutputDir) {
   app.get('/fax-api/sent/:name', async (req, res) => {
     const name = String(req.params.name || '');
     if (!SENT_NAME.test(name)) {
-      return send(res, 400, { error: 'Ungueltiger Dateiname' });
+      return send(res, 400, { error: 'Ungültiger Dateiname' });
     }
     const file = path.join(SENT_DIR, name);
     if (!fsSync.existsSync(file)) {
@@ -364,7 +364,7 @@ function register(app, express, getOutputDir) {
     try {
       const name = path.basename(String((req.body && req.body.file) || ''));
       if (!name || !ALLOWED_INPUT.has(path.extname(name).toLowerCase())) {
-        return send(res, 400, { error: 'Bitte eine PDF-, TIF-, JPG- oder PNG-Datei waehlen' });
+        return send(res, 400, { error: 'Bitte eine PDF-, TIF-, JPG- oder PNG-Datei wählen' });
       }
       const source = path.join(getOutputDir(), name);
       if (!fsSync.existsSync(source)) {
@@ -384,18 +384,18 @@ function register(app, express, getOutputDir) {
     const token = String((req.body && req.body.token) || '');
     const entry = pending.get(token);
     if (!entry) {
-      return send(res, 409, { error: 'Sendung unbekannt oder schon ausgefuehrt. Bitte neu vorbereiten.' });
+      return send(res, 409, { error: 'Sendung unbekannt oder schon ausgeführt. Bitte neu vorbereiten.' });
     }
     // Token sofort verbrauchen: auch bei Doppelklick oder Wiederholung nur eine Sendung.
     pending.delete(token);
     const check = normalizeNumber(String((req.body && req.body.number) || ''));
     if (!check.ok || check.number !== entry.number) {
       await fs.rm(entry.file, { force: true }).catch(() => {});
-      return send(res, 400, { error: 'Faxnummer stimmt nicht mit der bestaetigten Nummer ueberein' });
+      return send(res, 400, { error: 'Faxnummer stimmt nicht mit der bestätigten Nummer überein' });
     }
     if (sending || Date.now() - lastSend < MIN_SEND_INTERVAL_MS) {
       await fs.rm(entry.file, { force: true }).catch(() => {});
-      return send(res, 429, { error: 'Es laeuft gerade eine Sendung. Bitte kurz warten und neu vorbereiten.' });
+      return send(res, 429, { error: 'Es läuft gerade eine Sendung. Bitte kurz warten und neu vorbereiten.' });
     }
     if (entry.waitingId && !fsSync.existsSync(path.join(WAITING_DIR, `${entry.waitingId}.pdf`))) {
       await fs.rm(entry.file, { force: true }).catch(() => {});
@@ -406,7 +406,7 @@ function register(app, express, getOutputDir) {
       if (entry.waitingId) {
         await removeWaiting(entry.waitingId);
       }
-      return send(res, 200, { ok: true, message: `Fax an ${entry.number} (${entry.pages} Seiten) an die Warteschlange ${QUEUE} uebergeben`, job: result.jobInfo, copied: result.copied });
+      return send(res, 200, { ok: true, message: `Fax an ${entry.number} (${entry.pages} Seite${entry.pages === 1 ? '' : 'n'}) an die Warteschlange ${QUEUE} übergeben`, job: result.jobInfo, copied: result.copied });
     } catch (error) {
       return send(res, 500, { error: `Senden fehlgeschlagen: ${error.message}` });
     } finally {
@@ -576,7 +576,7 @@ async function expireWaiting() {
   for (const item of await listWaiting()) {
     if (Date.parse(item.expires) < now) {
       await removeWaiting(item.id);
-      await appendLog({ event: 'print-expired', pages: item.pages, source: `Drucker: ${item.title}`, message: 'Wartezeit abgelaufen, geloescht' });
+      await appendLog({ event: 'print-expired', pages: item.pages, source: `Drucker: ${item.title}`, message: 'Wartezeit abgelaufen, gelöscht' });
     }
   }
 }
@@ -592,7 +592,7 @@ function waitingReason(found, pages) {
     return `Nummer „${found.raw}“ nicht verwendbar: ${found.error}`;
   }
   if (pages > MAX_PAGES) {
-    return `Zu viele Seiten (${pages}, hoechstens ${MAX_PAGES})`;
+    return `Zu viele Seiten (${pages}, höchstens ${MAX_PAGES})`;
   }
   return null;
 }
@@ -678,7 +678,7 @@ async function prepare(source, displayName, rawNumber) {
   }
   if (pages > MAX_PAGES) {
     await fs.rm(file, { force: true }).catch(() => {});
-    throw new Error(`Zu viele Seiten (${pages}, hoechstens ${MAX_PAGES})`);
+    throw new Error(`Zu viele Seiten (${pages}, höchstens ${MAX_PAGES})`);
   }
   pending.set(token, { file, pages, number: check.number, source: displayName, created: Date.now() });
   return { token, pages, number: check.number, file: displayName };
