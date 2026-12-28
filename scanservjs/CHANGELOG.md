@@ -1,0 +1,73 @@
+# Änderungsprotokoll
+
+## 1.11.0
+
+**Behoben**
+
+- Papierstau oder offener Deckel beim Tastenscan über den Vorlageneinzug: Die schon gescannten Seiten bleiben erhalten (`button_…_unvollstaendig.pdf`), statt gelöscht zu werden.
+- `brother_copy_file_to_target`, `brother_copy_email_to_target` und `brother_register_scanner` lassen sich jetzt wirklich abschalten.
+- Schnellscan und Scan per Voreinstellung brechen bei großen Stapeln oder OCR nicht mehr nach 5 Minuten ab (jetzt 15 Minuten).
+- `sensor.scanservjs_letzter_scan`: `scans_heute` zählt nach einem Neustart weiter.
+
+**Schneller**
+
+- Ein ausgeschalteter Scanner hält den Start der Oberfläche nicht mehr auf (bisher bis zu 26 Sekunden), sofern die Geräteliste schon gespeichert ist.
+- Tastenscans starten schneller.
+
+**Sicherheit**
+
+- Fax-PDFs aus dem Netzwerk (Upload, Drucker „HA-Fax“) werden beim Zählen der Seiten abgeschottet verarbeitet.
+
+## 1.10.0
+
+- Neu: Netzwerkdrucker **„HA-Scan“** (`scan_printer_enable`, ab Werk aus). Er druckt nie, sondern legt jeden Auftrag wie einen Scan ab: PDF, PDF mit OCR, Einzelblätter, JPG oder Original, mit Auflösung und Farbmodus. Schlüsselwörter im Dokumentnamen steuern einzelne Aufträge, z. B. `Rechnung OCR Grau 300dpi`.
+- „HA-Fax“ und „HA-Scan“ teilen sich einen Port.
+- Verlauf und Ereignis `scanservjs_scan_completed` nennen jetzt Quelle (`source`) und Titel (`title`).
+
+## 1.9.0
+
+- Neu: **Schnellscan**, eine Scan-Seite fürs Handy mit gespeicherten Voreinstellungen, die sich auch ohne Browser starten lassen (z. B. per `rest_command`).
+- Neu: **Verlauf** für Scans sowie gesendete und empfangene Faxe (`history_keep`, Standard 50).
+- Neu: Scanvorschau lässt sich ausblenden.
+- Neu: Ereignisse und Sensoren in Home Assistant (`ha_integration`, ab Werk an), Benachrichtigung bei Fax-Empfang (`fax_receive_notify`) und ein Blueprint fürs Handy.
+
+## 1.8.0
+
+- Neu: Design „IoT OWL“ (`ui_theme`: `owl` oder `standard`). Animationen lassen sich abschalten.
+- Behoben: Meldungen unten rechts verdecken den Fax-Knopf nicht mehr.
+
+## 1.7.0
+
+- Neu: Netzwerkdrucker **„HA-Fax“** (`fax_printer_enable`, ab Werk aus). Steht `Fax <Nummer>` im Dokumentnamen, wird genau einmal gesendet; sonst wartet der Auftrag auf deine Bestätigung.
+
+## 1.6.0
+
+- Neu: **Fax empfangen** über den Brother-MFC (`fax_receive_enable`, ab Werk aus). Faxe landen als PDF in `copy_scans_to`. Die Empfangsart stellst du selbst am Gerät ein.
+
+## 1.5.0
+
+- Neu: **Fax senden** über den Brother-MFC (`fax_enable`, ab Werk aus), mit Nummernprüfung, Bestätigung und Protokoll.
+
+## 1.4.0
+
+- Neu: Formate „PDF Einzelblaetter“: Aus einem Stapel im Einzug wird je Seite ein eigenes Dokument (`single_sheet_pipelines`).
+- Behoben: Alle Standard-PDF-Formate der Oberfläche scheiterten an einer ImageMagick-Regel.
+
+## 1.3.2
+
+- Neu: `brother_scan_source` (`ADF` oder `FB`). Tastenscans nutzen wieder den Vorlageneinzug.
+- Behoben: Die Kopie nach `/share/datenfresser/inbox` läuft nur noch mit `datenfresser_enabled`.
+- `brother_button_scan_format` nimmt nur noch `jpeg`, `jpg`, `png`, `tiff`, `tif` und `pdf` an.
+
+## 1.3.1
+
+- Behoben: Installation und Update brachen beim Bau des Images ab.
+
+## 1.3.0
+
+- Mehrseitige Scans gehen als ein PDF an Paperless, nie mehr als ZIP. Bei Brother-Stapeln gehen keine Seiten mehr verloren.
+- Neu: `output_dir`, fertige Scans überstehen einen Neustart.
+- Neu: `device_cache` und `brother_fast_discovery` für einen schnelleren Start.
+- Behoben: Ein Abbruch beim Schreiben (EPIPE) oder eine gescheiterte Treiberinstallation beendet das Add-on nicht mehr.
+
+Ältere Versionen und technische Details: [vollständiges Änderungsprotokoll](https://github.com/magicx78/ha-scanservjs-addon/blob/main/CHANGELOG.md)
