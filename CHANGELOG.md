@@ -13,6 +13,19 @@
 ### Changed
 - Dokumentation: Haupt-README auf Deutsch neu gestaltet (Banner `docs/images/readme-banner.svg`, Badge-Zeile, Abschnitte 01 bis 06) und an den Stand von scanservjs 1.8.0 angeglichen. Die ausfuehrliche Optionsreferenz steht neu in `scanservjs/DOCS.md`. Kein Code, keine Konfiguration und keine Version geaendert.
 
+## [scanservjs 1.12.0 / scanservjs-ai 2.7.4] - 2026-12-28
+
+### Changed
+- Kein ZIP mehr, bei keinem Format: `afterScan` loest das ZIP, in das scanservjs mehrere Ausgabedateien packt, sofort in `<scan>_p01.<endung>`, `<scan>_p02.<endung>` usw. auf und loescht es. HA-Scan legt mehrere Dateien direkt einzeln ab. Laesst sich ein ZIP nicht lesen, bleibt es im Ausgabeordner (kein Scan geht verloren), wird aber nie kopiert.
+- Paperless-Kopie wie bisher: PDF-Einzelblaetter je Seite ein Dokument, mehrere Bildseiten als ein PDF. Ist `output_dir` zugleich `copy_scans_to`, liegt dort nur das PDF, nichts doppelt.
+- Gemeinsames Modul `paperless/scan-files.js`, identisch in scanservjs und scanservjs-ai.
+
+### Added
+- Verlauf, Schnellscan, `POST /addon-api/presets/:id/scan` und das Ereignis `scanservjs_scan_completed` nennen alle Dateien eines Scans (`files`).
+
+### Fixed (scanservjs-ai)
+- Mehrseitige Web-Scans mit JPG/PNG/TIF wurden als ZIP in den Paperless-Ordner kopiert.
+
 ## [scanservjs 1.11.0 / scanservjs-ai 2.7.3 / scanservjs-rag 1.0.26] - 2026-12-28
 
 ### Fixed (scanservjs)

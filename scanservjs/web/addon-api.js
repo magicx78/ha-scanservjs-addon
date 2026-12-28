@@ -216,7 +216,7 @@ let appended = 0;
  * Traegt einen fertigen Scan ein und meldet ihn an HA.
  * @param {{name: string, fullname: string, size?: number}} fileInfo
  * @param {string} copied  Ziel der Paperless-Kopie (leer = keine)
- * @param {{source?: string, title?: string}} [extra]  Herkunft, z. B. Drucker HA-Scan
+ * @param {{source?: string, title?: string, files?: string[]}} [extra]  Herkunft (z. B. Drucker HA-Scan), Seiten
  */
 async function recordScan(fileInfo, copied, extra = {}) {
   let size = fileInfo.size;
@@ -224,6 +224,9 @@ async function recordScan(fileInfo, copied, extra = {}) {
     size = (await fs.stat(fileInfo.fullname).catch(() => ({ size: 0 }))).size;
   }
   const entry = { time: new Date().toISOString(), file: fileInfo.name, size, preset: pendingPreset, copied: copied || '' };
+  if (extra && Array.isArray(extra.files) && extra.files.length > 1) {
+    entry.files = extra.files; // mehrseitiger Scan: eine Datei je Seite
+  }
   if (extra && extra.source) {
     // Druckauftrag (HA-Scan): Herkunft statt Voreinstellung, Dokumentname dazu.
     entry.source = String(extra.source).slice(0, 40);
@@ -327,7 +330,8 @@ function register(app, express, env) {
     }
     try {
       const result = await forwardScan(env.port(), { ...preset.request, index: 1 }, preset.name);
-      return send(res, 200, { ok: true, preset: preset.name, file: result.file ? result.file.name : '' });
+      return send(res, 200, { ok: true, preset: preset.name, file: result.file ? result.file.name : '',
+        files: result.file ? result.file.files || [result.file.name] : [] });
     } catch (error) {
       return send(res, error.status || 500, { error: error.message });
     }

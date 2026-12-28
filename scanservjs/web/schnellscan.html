@@ -206,10 +206,14 @@
   const showable = name => /\.(pdf|jpe?g|png|tiff?)$/i.test(name);
 
   function finished(file) {
-    msg(`Fertig: ${file.name}`, 'ok');
+    const files = file.files || [file.name];
+    msg(files.length > 1 ? `Fertig: ${files.length} Dateien, ${files[0]} bis ${files[files.length - 1]}` : `Fertig: ${file.name}`, 'ok');
     const box = $('result'); box.innerHTML = ''; box.hidden = false;
-    const a = document.createElement('a'); a.href = `../api/v1/files/${encodeURIComponent(file.name)}`; a.textContent = 'Herunterladen'; a.target = '_blank';
-    box.append(a);
+    files.forEach((name, i) => {
+      const a = document.createElement('a'); a.href = `../api/v1/files/${encodeURIComponent(name)}`; a.target = '_blank';
+      a.textContent = files.length > 1 ? `Seite ${i + 1}` : 'Herunterladen';
+      box.append(...(i ? [' · ', a] : [a]));
+    });
     if (!$('fax-link').hidden && /\.(pdf|jpe?g|png|tiff?)$/i.test(file.name)) {
       box.append(' · ');
       const f = document.createElement('a'); f.href = '../fax/'; f.textContent = 'Als Fax senden'; box.append(f);
