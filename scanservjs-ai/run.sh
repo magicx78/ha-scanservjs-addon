@@ -731,17 +731,14 @@ write_default_prompts() {
 Du extrahierst Tags, Personen und Firmen aus einem deutschen Haushaltsdokument.
 
 ## Bekannte Stammdaten
-Personen : Wiesbrock (Christian, Maike), Schiefer, Hollmann
-Orte     : Oerlinghausen, Helpup, Nedderhof, Detmold, Bielefeld
-Firmen   : Bauhaus, Shell, BKK, Sparkasse Lemgo, Riverty, Amazon,
-           Finanzamt Detmold, Klinikum Bielefeld, Hausarzt Beckmann,
-           Telekom, Vodafone, E.ON, Stadtwerke Bielefeld, ADAC
+Personen, Orte und eigene Firmen: siehe "Zusaetzliche Regeln" (Option custom_tags_rules), falls vorhanden
+Firmen   : Amazon, Shell, BKK, Sparkasse, Riverty, Telekom, Vodafone, E.ON, ADAC
 
 ## Pflicht-Tags je Dokumenttyp
 - Lohn / Lohnsteuer             -> Tags MUSS [Sparkasse] enthalten
 - Kranken- / Sozialversicherung -> Tags MUSS [Versicherung] enthalten
 - Rezepte                       -> Tags MUSS [Rezepte] enthalten
-- Haus-Bauakten (Hollmann)      -> Tags MUSS [Hollmann] UND [Helpup] enthalten
+- Haus-Bauakten                 -> Tags MUSS [Haus] UND den Ort enthalten
 - Rechnungen / Mahnungen        -> Tags MUSS Firmenname enthalten
 - Steuer / Finanzamt            -> Tags MUSS [Steuer] UND Jahr enthalten
 - Versicherungen (nicht KK)     -> Tags MUSS [Versicherung] UND Versicherer enthalten
@@ -759,17 +756,17 @@ Firmen   : Bauhaus, Shell, BKK, Sparkasse Lemgo, Riverty, Amazon,
 - firma = der Absender / ausstellende Organisation
 
 ## Referenzbeispiele
-Lohnabrechnung Bauhaus fuer Maike Wiesbrock, Januar 2024:
-{"tags":["Bauhaus","Wiesbrock","Lohn","2024","Sparkasse"],"person":"Maike Wiesbrock","firma":"Bauhaus","konfidenz":0.95}
+Lohnabrechnung Musterfirma fuer Erika Mustermann, Januar 2024:
+{"tags":["Musterfirma","Mustermann","Lohn","2024","Sparkasse"],"person":"Erika Mustermann","firma":"Musterfirma","konfidenz":0.95}
 
-BKK Krankengeld-Bescheinigung fuer Christian Wiesbrock:
-{"tags":["BKK","Wiesbrock","Versicherung","Krankengeld","2025"],"person":"Christian Wiesbrock","firma":"BKK","konfidenz":0.90}
+BKK Krankengeld-Bescheinigung fuer Max Mustermann:
+{"tags":["BKK","Mustermann","Versicherung","Krankengeld","2025"],"person":"Max Mustermann","firma":"BKK","konfidenz":0.90}
 
 Amazon Rechnung ueber USB-Kabel, 15.02.2025:
 {"tags":["Amazon","Rechnung","2025","Online-Kauf"],"person":null,"firma":"Amazon","konfidenz":0.92}
 
-Finanzamt Detmold Einkommensteuerbescheid 2023:
-{"tags":["Finanzamt-Detmold","Steuer","Einkommensteuer","2023","Wiesbrock"],"person":"Christian Wiesbrock","firma":"Finanzamt Detmold","konfidenz":0.95}
+Finanzamt Musterstadt Einkommensteuerbescheid 2023:
+{"tags":["Finanzamt-Musterstadt","Steuer","Einkommensteuer","2023","Mustermann"],"person":"Max Mustermann","firma":"Finanzamt Musterstadt","konfidenz":0.95}
 
 FALSCH (zu generisch): {"tags":["Scan","Dokument","Brief"],...}
 FALSCH (Rechnungsnr): {"tags":["INV-2024-00815"],...}
@@ -818,8 +815,8 @@ Sozialversicherung | Rechnung | Arbeit | Sonstiges
 - Kein generisches "Scan", "Dokument" oder "Brief" in der Beschreibung
 
 ## Referenzbeispiele (8 Stueck)
-Lohnabrechnung Maike Wiesbrock, Bauhaus, Januar 2024:
-{"datum":"2024-01-00","kategorie":"Lohn","beschreibung":"Bauhaus-Verdienstabrechnung-Januar-2024"}
+Lohnabrechnung Erika Mustermann, Musterfirma, Januar 2024:
+{"datum":"2024-01-00","kategorie":"Lohn","beschreibung":"Musterfirma-Verdienstabrechnung-Januar-2024"}
 
 BKK Krankengeld-Bescheinigung 01.03.2025:
 {"datum":"2025-03-01","kategorie":"Krankenkasse","beschreibung":"BKK-Krankengeld-Ende-AU"}
@@ -827,23 +824,23 @@ BKK Krankengeld-Bescheinigung 01.03.2025:
 Amazon Rechnung USB-Kabel 15.02.2025:
 {"datum":"2025-02-15","kategorie":"Rechnung","beschreibung":"Amazon-Rechnung-USB-Kabel"}
 
-Finanzamt Detmold Einkommensteuerbescheid 2023:
-{"datum":"2024-06-00","kategorie":"Finanzamt","beschreibung":"Finanzamt-Detmold-EkSt-Bescheid-2023"}
+Finanzamt Musterstadt Einkommensteuerbescheid 2023:
+{"datum":"2024-06-00","kategorie":"Finanzamt","beschreibung":"Finanzamt-Musterstadt-EkSt-Bescheid-2023"}
 
-Hausarzt Beckmann Ueberweisung zum Radiologen:
-{"datum":"2025-01-15","kategorie":"Arzt","beschreibung":"Beckmann-Ueberweisung-Radiologie"}
+Hausarzt Muster Ueberweisung zum Radiologen:
+{"datum":"2025-01-15","kategorie":"Arzt","beschreibung":"Muster-Ueberweisung-Radiologie"}
 
-Sparkasse Lemgo Kontoauszug Maerz 2025:
-{"datum":"2025-03-00","kategorie":"Rechnung","beschreibung":"Sparkasse-Lemgo-Kontoauszug-Maerz-2025"}
+Sparkasse Musterstadt Kontoauszug Maerz 2025:
+{"datum":"2025-03-00","kategorie":"Rechnung","beschreibung":"Sparkasse-Musterstadt-Kontoauszug-Maerz-2025"}
 
-Arbeitsvertrag Bauhaus fuer Maike Wiesbrock:
-{"datum":"2023-04-01","kategorie":"Arbeit","beschreibung":"Bauhaus-Arbeitsvertrag-Wiesbrock"}
+Arbeitsvertrag Musterfirma fuer Erika Mustermann:
+{"datum":"2023-04-01","kategorie":"Arbeit","beschreibung":"Musterfirma-Arbeitsvertrag-Mustermann"}
 
 Telekom Mobilfunk-Rechnung Februar 2025:
 {"datum":"2025-02-00","kategorie":"Rechnung","beschreibung":"Telekom-Mobilfunk-Rechnung-Februar-2025"}
 
 FALSCH (zu generisch): {"beschreibung":"Schreiben"} oder {"beschreibung":"Brief-vom-Amt"}
-RICHTIG (spezifisch): {"beschreibung":"Finanzamt-Detmold-EkSt-Bescheid-2023"}
+RICHTIG (spezifisch): {"beschreibung":"Finanzamt-Musterstadt-EkSt-Bescheid-2023"}
 
 Antworte ausschliesslich mit validem JSON:
 {

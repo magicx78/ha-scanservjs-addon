@@ -18,10 +18,10 @@ class TestBuildTitle:
         result = build_title({
             "datum": "2024-01-15",
             "kategorie": "Lohn",
-            "beschreibung": "Bauhaus-Abrechnung",
+            "beschreibung": "Musterfirma-Abrechnung",
             "tags": ["Sparkasse", "2024"],
         })
-        assert result == "2024-01-15_Lohn_Bauhaus-Abrechnung_[Sparkasse][2024]"
+        assert result == "2024-01-15_Lohn_Musterfirma-Abrechnung_[Sparkasse][2024]"
 
     def test_title_truncated_at_128_chars(self):
         """Titel mit langen Tags wird auf 128 Zeichen begrenzt."""

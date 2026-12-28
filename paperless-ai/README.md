@@ -131,9 +131,9 @@ JJJJ-MM-TT_Kategorie_Beschreibung_[Tag1]...[Tag10]
 
 **Beispiele:**
 ```
-2024-08-13_Finanzamt_Detmold-Umsatzsteuer-Abrechnung-2023_[Finanzamt][Detmold][Umsatzsteuer][2023][Wiesbrock-GbR]
-2025-03-19_Krankenkasse_BKK-Krankengeld-Ende-AU_[Krankenkasse][Versicherung][BKK][Krankengeld][Wiesbrock]
-2024-01-00_Lohn_Bauhaus-Verdienstabrechnung-Januar-2024_[Lohn][Bauhaus][Maike-Wiesbrock][Sparkasse]
+2024-08-13_Finanzamt_Musterstadt-Umsatzsteuer-Abrechnung-2023_[Finanzamt][Musterstadt][Umsatzsteuer][2023][Mustermann-GbR]
+2025-03-19_Krankenkasse_BKK-Krankengeld-Ende-AU_[Krankenkasse][Versicherung][BKK][Krankengeld][Mustermann]
+2024-01-00_Lohn_Musterfirma-Verdienstabrechnung-Januar-2024_[Lohn][Musterfirma][Erika-Mustermann][Sparkasse]
 0000-00-00_Sonstiges_Rezept-Vanillekuchen_[Rezepte][Backen][Vanillekuchen]
 ```
 
@@ -146,7 +146,7 @@ JJJJ-MM-TT_Kategorie_Beschreibung_[Tag1]...[Tag10]
 | Lohn / Lohnsteuer | `[Sparkasse]` |
 | Kranken- / Sozialversicherung | `[Versicherung]` |
 | Rezepte | `[Rezepte]` |
-| Haus-Bauakten (Hollmann) | `[Hollmann][Helpup]` |
+| Haus-Bauakten | `[Haus]` und der Ort |
 
 ---
 

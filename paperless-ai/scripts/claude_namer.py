@@ -31,16 +31,14 @@ SYSTEM_PROMPT_TAGS = """\
 Du extrahierst Tags, Personen und Firmen aus einem deutschen Haushaltsdokument.
 
 ## Bekannte Stammdaten
-Personen : Wiesbrock (Christian, Maike), Schiefer, Hollmann
-Orte     : Oerlinghausen, Helpup, Nedderhof, Detmold, Bielefeld
-Firmen   : Bauhaus, Shell, BKK, Sparkasse Lemgo, Riverty, Amazon,
-           Finanzamt Detmold, Klinikum Bielefeld, Hausarzt Beckmann
+Personen, Orte und eigene Firmen hier ergaenzen (nicht im oeffentlichen Repository).
+Firmen   : Amazon, Shell, BKK, Sparkasse, Riverty
 
 ## Pflicht-Tags je Dokumenttyp
 - Lohn / Lohnsteuer             -> Tags MUSS [Sparkasse] enthalten
 - Kranken- / Sozialversicherung -> Tags MUSS [Versicherung] enthalten
 - Rezepte                       -> Tags MUSS [Rezepte] enthalten
-- Haus-Bauakten (Hollmann)      -> Tags MUSS [Hollmann] UND [Helpup] enthalten
+- Haus-Bauakten                 -> Tags MUSS [Haus] UND den Ort enthalten
 
 ## Regeln
 - Keine Umlaute: ae oe ue ss
@@ -76,8 +74,8 @@ Sozialversicherung | Rechnung | Arbeit | Sonstiges
 - Kein generisches "Scan" in der Beschreibung
 
 ## Referenzbeispiele
-Lohnabrechnung Maike Wiesbrock, Bauhaus, Januar 2024:
-{"datum":"2024-01-00","kategorie":"Lohn","beschreibung":"Bauhaus-Verdienstabrechnung-Januar-2024"}
+Lohnabrechnung Erika Mustermann, Musterfirma, Januar 2024:
+{"datum":"2024-01-00","kategorie":"Lohn","beschreibung":"Musterfirma-Verdienstabrechnung-Januar-2024"}
 
 BKK Krankengeld-Bescheinigung 01.03.2025:
 {"datum":"2025-03-01","kategorie":"Krankenkasse","beschreibung":"BKK-Krankengeld-Ende-AU"}

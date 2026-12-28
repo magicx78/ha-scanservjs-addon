@@ -31,6 +31,7 @@
 - PDF-Formate von scanservjs scheiterten an der ImageMagick-Regel `@*`; mehrseitige Tastenscans fielen bei Fehlern auf die erste Seite zurueck. Beides wie im Haupt-Addon geloest (`common.sh` und `merge-pages.sh` sind jetzt identisch, ein Test prueft das).
 
 ### Changed (scanservjs-ai)
+- Eingebaute KI-Prompts, Beispiele und Tests enthalten nur noch Platzhalter statt persoenlicher Namen und Orte. Eigene Personen, Orte und Firmen gehoeren in `custom_tags_rules`. Schon vorhandene Prompt-Dateien bleiben unveraendert.
 - Datenfresser wartet einmal je Durchlauf statt 2 s je Datei. Brother-Pakete kommen aus dem Cache unter `/data/brother-cache`, `apt-get update` laeuft nur noch bei Bedarf.
 
 ### Fixed (scanservjs-rag)
