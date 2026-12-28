@@ -71,11 +71,14 @@ function colorFromCupsOptions(options) {
   return null;
 }
 
+// Nur bekannte Endungen: "Rechnung 05.12.2026" oder "Nr.123" sind keine.
+const FILE_EXT = /\.(pdf|docx?|xlsx?|pptx?|od[tsp]|rtf|txt|csv|md|x?html?|xml|jpe?g|png|tiff?|gif|bmp|webp|heic|svg|xps|eml|msg|pages|numbers|key)$/i;
+
 /** Entfernt Programm-Praefixe, Dateiendung, Schluesselwoerter und Sonderzeichen. */
 function cleanTitle(title, matched) {
   let text = String(title || '');
   text = text.replace(/^(microsoft\s+\w+|libreoffice\s+\w+|adobe\s+acrobat(\s+reader)?)\s+-\s+/i, '');
-  text = text.replace(/\.[A-Za-z0-9]{2,5}$/, '');
+  text = text.replace(FILE_EXT, '');
   for (const re of matched) {
     text = text.replace(new RegExp(wordRe(re).source, 'giu'), '$1');
   }

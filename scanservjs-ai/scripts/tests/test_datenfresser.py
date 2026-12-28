@@ -151,3 +151,42 @@ def test_halbes_ergebnis_ist_ki_fehler_und_nicht_im_cache(tmp_path, mock_logger,
     with patch.object(namer, "_call_with_retry", side_effect=lambda t, p, f, context: {k: RESULT[k] for k in f}) as call:
         assert namer.classify("Text")["konfidenz"] == 0.9
         assert call.call_count == 2
+
+
+def test_gleicher_dateiname_wird_wieder_erkannt(tmp_path, dirs, mock_logger):
+    """Gleicher Name in derselben Laufzeit: beide kommen an, keine ueberschreibt die andere."""
+    checker = datenfresser.DuplicateChecker(tmp_path / "hashes.db", mock_logger)
+    seen: set = set()
+
+    def fake_ocr(src, dest, lang, log):
+        (dest / f"{src.stem}.pdf").write_bytes(src.read_bytes())
+        return dest / f"{src.stem}.pdf"
+
+    with patch.object(datenfresser, "run_ocr", fake_ocr), \
+            patch.object(datenfresser, "stable_files", lambda paths: set(paths)):
+        for content in ("eins", "zwei"):
+            (dirs["inbox"] / "Scan.pdf").write_text(content)
+            datenfresser.watch_once(
+                dirs["inbox"], dirs["consume"], dirs["dup"], dirs["errors"], dirs["unsupported"],
+                checker, "deu", seen, {}, mock_logger,
+            )
+    assert {p.name: p.read_text() for p in dirs["consume"].iterdir()} == {"Scan.pdf": "eins", "Scan_2.pdf": "zwei"}
+    assert list(dirs["inbox"].iterdir()) == []
+
+
+def test_fehlgeschlagene_ablage_behaelt_das_original(tmp_path, dirs, mock_logger):
+    (dirs["inbox"] / "a.pdf").write_text("a")
+    namer = MagicMock()
+    namer.classify.return_value = dict(RESULT)
+    with patch.object(datenfresser.os, "replace", side_effect=OSError("voll")):
+        poll(dirs, mock_logger, tmp_path, namer)
+    assert (dirs["inbox"] / "a.pdf").exists()
+    assert list(dirs["consume"].iterdir()) == []
+    assert not (tmp_path / "cache" / "a.json").exists()
+
+
+def test_gescheitertes_update_bekommt_keinen_marker(tmp_path, monkeypatch):
+    monkeypatch.setattr(MagicMock, "update_document", MagicMock(return_value=False), raising=False)
+    tags, notifier = _run_auto_consume(tmp_path, monkeypatch, dict(RESULT))
+    assert tags == []
+    notifier.notify_success.assert_not_called()

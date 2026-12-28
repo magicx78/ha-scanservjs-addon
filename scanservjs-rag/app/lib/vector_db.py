@@ -44,11 +44,16 @@ class VectorDB:
         Überspringt leere Embeddings.
         """
         ids, docs, metas, embeds = [], [], [], []
+        sources = set()
 
         for i, (chunk, emb) in enumerate(zip(chunks, embeddings)):
             if not emb:
                 continue
-            chunk_id = f"{filename}::p{chunk['page']}::c{chunk['chunk_index']}"
+            # Pfad statt Dateiname: gleichnamige Dateien in verschiedenen Ordnern
+            # duerfen sich nicht gegenseitig ueberschreiben.
+            source = chunk.get("source") or filename
+            sources.add(source)
+            chunk_id = f"{source}::p{chunk['page']}::c{chunk['chunk_index']}"
             ids.append(chunk_id)
             docs.append(chunk["text"])
             metas.append({
@@ -69,6 +74,12 @@ class VectorDB:
                 metadatas=metas,
                 embeddings=embeds,
             )
+            # Reste einer frueheren Fassung derselben Datei entfernen.
+            for source in sources:
+                old = self._collection.get(where={"source": source}, include=[]).get("ids", [])
+                stale = sorted(set(old) - set(ids))
+                if stale:
+                    self._collection.delete(ids=stale)
             self._bump_revision()
 
         return len(ids)

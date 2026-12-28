@@ -285,7 +285,7 @@ def main() -> None:
 
         # --- 5. Paperless-Metadaten aktualisieren ---
         title = build_title(result)
-        paperless.update_document(
+        updated = paperless.update_document(
             doc_id=doc_id,
             title=title,
             correspondent=result.get("firma") or result.get("person"),
@@ -293,6 +293,10 @@ def main() -> None:
             tags=result.get("tags") or [],
             created=result.get("datum"),
         )
+        if not updated:
+            # Ohne Marker bleibt das Dokument fuer den naechsten Durchlauf offen.
+            logger.error(f"Dokument {doc_id}: Metadaten nicht gespeichert – neuer Versuch beim naechsten Durchlauf")
+            return
 
         # --- 6. Konfidenz-Check ---
         # 0.0 ist ein gueltiger Wert (KI-Fehler), nur ein fehlender Wert zaehlt als 1.0

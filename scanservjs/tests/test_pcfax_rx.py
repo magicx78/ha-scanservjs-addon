@@ -48,7 +48,7 @@ class FakeDevice:
         self.pages = list(pages)
         self.sender = sender
         self.date = date
-        self.fail = fail          # None | "silent-after-ata" | "drop-in-page" | "date-error2" | "hangup"
+        self.fail = fail          # None | "drop-in-second-page" | "silent-after-ata" | "drop-in-page" | "date-error2" | "hangup"
         self.query_answer = "OK2"
         self.commands = []
         self.srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
@@ -97,7 +97,7 @@ class FakeDevice:
                     assert buf[:1] == b"\x12", buf[:10]
                     buf = buf[1:]
                     data = stuff(self.pages[page_index])
-                    if self.fail == "drop-in-page":
+                    if self.fail == "drop-in-page" or (self.fail == "drop-in-second-page" and page_index == 1):
                         conn.sendall(data[: len(data) // 2])
                         return
                     page_index += 1
@@ -285,6 +285,25 @@ class TestProtocol(Base):
         self.device(pages=[], fail="hangup")
         with self.assertRaises(rx.FaxError):
             rx.receive_session()
+
+    def test_received_pages_survive_a_dropped_connection(self):
+        self.device(pages=[mh_page(), mh_page(40)], fail="drop-in-second-page")
+        rx.Receiver().run_receive()
+        self.assertEqual(self.consume(), [])
+        raw = [f for f in os.listdir(rx.FAILED_DIR) if f.endswith(".raw")]
+        self.assertEqual(len(raw), 1)
+        with open(os.path.join(rx.FAILED_DIR, raw[0]), "rb") as fh:
+            self.assertEqual(fh.read(), mh_page())
+
+    def test_unexpected_data_does_not_kill_the_receiver(self):
+        original = rx.receive_session
+        self.addCleanup(setattr, rx, "receive_session", original)
+
+        def broken():
+            raise ValueError("kaputt")
+        rx.receive_session = broken
+        rx.Receiver().run_receive()
+        self.assertIn('"event": "rx-error"', open(rx.LOG_FILE, encoding="utf-8").read())
 
 
 @unittest.skipUnless(HAVE_TOOLS, "fax2tiff/tiffcp/tiff2pdf fehlen")

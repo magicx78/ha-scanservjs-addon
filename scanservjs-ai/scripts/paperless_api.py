@@ -9,12 +9,16 @@ Unterstuetzte Operationen:
 """
 
 import logging
+from datetime import date
 from typing import Optional
 
 import requests
 
 
 class PaperlessAPI:
+    # Meldungen eines frueheren Laufs, die eine neue Klassifikation ersetzt.
+    STALE_TAGS = ("KI-Fehler", "Pruefen")
+
     def __init__(self, config: dict, logger: logging.Logger) -> None:
         base = config["paperless_url"].rstrip("/")
         self.api_base = f"{base}/api"
@@ -82,7 +86,14 @@ class PaperlessAPI:
 
         if tags:
             tag_ids = [self.get_or_create_tag(t) for t in tags if t]
-            payload["tags"] = [tid for tid in tag_ids if tid is not None]
+            new_tags = [tid for tid in tag_ids if tid is not None]
+            # PATCH ersetzt die ganze Liste: von Hand gesetzte Tags behalten.
+            current = self._current_tags(doc_id)
+            if current is None:
+                return False
+            stale = {self._find("tags", name) for name in self.STALE_TAGS} if current else set()
+            kept = [tid for tid in current if tid not in stale]
+            payload["tags"] = list(dict.fromkeys(kept + new_tags))
 
         try:
             resp = self.session.patch(
@@ -144,6 +155,27 @@ class PaperlessAPI:
     def get_or_create_document_type(self, name: str) -> Optional[int]:
         return self._get_or_create("document_types", name)
 
+    def _current_tags(self, doc_id: str) -> Optional[list]:
+        """Tag-IDs des Dokuments, None bei einem Fehler."""
+        try:
+            resp = self.session.get(f"{self.api_base}/documents/{doc_id}/", timeout=15)
+            resp.raise_for_status()
+            return list(resp.json().get("tags") or [])
+        except (requests.RequestException, ValueError) as exc:
+            self.logger.error(f"Tags von Dokument {doc_id} nicht lesbar: {exc}")
+            return None
+
+    def _find(self, resource: str, name: str) -> Optional[int]:
+        """Sucht ein Objekt per Name, ohne es anzulegen."""
+        try:
+            resp = self.session.get(f"{self.api_base}/{resource}/", params={"name__iexact": name}, timeout=15)
+            resp.raise_for_status()
+            results = resp.json().get("results") or []
+            return int(results[0]["id"]) if results else None
+        except (requests.RequestException, ValueError) as exc:
+            self.logger.warning(f"{resource}/{name!r} nicht abrufbar: {exc}")
+            return None
+
     def _get_or_create(self, resource: str, name: str) -> Optional[int]:
         """Sucht ein Objekt per Name (case-insensitive) oder legt es an."""
         try:
@@ -201,4 +233,5 @@ class PaperlessAPI:
         month = month if month not in ("00", "0", "") else "01"
         day = day if day not in ("00", "0", "") else "01"
 
-        return f"{year}-{month.zfill(2)}-{day.zfill(2)}T00:00:00+00:00"
+        # Ungueltige Daten (2024-02-30) lehnt Paperless mitsamt dem Update ab.
+        return f"{date(int(year), int(month), int(day)).isoformat()}T00:00:00+00:00"

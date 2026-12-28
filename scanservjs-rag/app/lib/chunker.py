@@ -14,7 +14,7 @@ import os
 from pathlib import Path
 
 import pytesseract
-from PIL import Image
+from PIL import Image, ImageSequence
 
 
 CHUNK_SIZE = 800
@@ -84,13 +84,18 @@ def _extract_text_pdf(path: Path, ocr_lang: str) -> list[tuple[int, str]]:
     return pages
 
 
-def _extract_text_image(path: Path, ocr_lang: str) -> str:
-    """Extrahiert Text aus einem Bild via Tesseract-OCR."""
+def _extract_text_image(path: Path, ocr_lang: str) -> list[tuple[int, str]]:
+    """Extrahiert Text aus einem Bild via Tesseract-OCR, je Seite (mehrseitige TIFF)."""
+    pages: list[tuple[int, str]] = []
     try:
-        img = Image.open(path)
-        return pytesseract.image_to_string(img, lang=ocr_lang)
+        with Image.open(path) as img:
+            for i, frame in enumerate(ImageSequence.Iterator(img), start=1):
+                text = pytesseract.image_to_string(frame.copy(), lang=ocr_lang)
+                if text.strip():
+                    pages.append((i, text))
     except Exception:
-        return ""
+        pass
+    return pages
 
 
 def _extract_text_txt(path: Path) -> str:
@@ -133,8 +138,9 @@ class DocumentChunker:
         md5 = calculate_md5(path)
         chunks = []
 
-        if suffix == ".pdf":
-            pages = _extract_text_pdf(path, self.ocr_lang)
+        if suffix != ".txt" and suffix in SUPPORTED_EXTENSIONS:
+            extract = _extract_text_pdf if suffix == ".pdf" else _extract_text_image
+            pages = extract(path, self.ocr_lang)
             for page_num, page_text in pages:
                 text_chunks = _split_text(page_text)
                 for idx, chunk_text in enumerate(text_chunks):
@@ -146,19 +152,6 @@ class DocumentChunker:
                         "source": str(path),
                         "md5": md5,
                     })
-
-        elif suffix in {".jpg", ".jpeg", ".png", ".tiff", ".tif"}:
-            text = _extract_text_image(path, self.ocr_lang)
-            text_chunks = _split_text(text)
-            for idx, chunk_text in enumerate(text_chunks):
-                chunks.append({
-                    "text": chunk_text,
-                    "page": 1,
-                    "chunk_index": idx,
-                    "filename": filename,
-                    "source": str(path),
-                    "md5": md5,
-                })
 
         elif suffix == ".txt":
             text = _extract_text_txt(path)

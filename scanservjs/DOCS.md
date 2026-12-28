@@ -1,6 +1,6 @@
 # scanservjs Scan Server – Dokumentation
 
-Stand: App-Version 1.13.0 (Home Assistant nennt Add-ons seit 2026.2 „Apps“). Alle Optionen stehen in `config.yaml`; hier sind sie nach Thema geordnet. Optionales ist standardmäßig aus; an sind nur Design, Verlauf und die Meldungen an Home Assistant.
+Stand: App-Version 1.13.1 (Home Assistant nennt Add-ons seit 2026.2 „Apps“). Alle Optionen stehen in `config.yaml`; hier sind sie nach Thema geordnet. Optionales ist standardmäßig aus; an sind nur Design, Verlauf und die Meldungen an Home Assistant.
 
 ## Erster Start
 
@@ -71,7 +71,7 @@ Geräte-Tasten:
 | `brother_copy_file_to_target`, `brother_copy_email_to_target`, `brother_copy_image_to_target`, `brother_copy_ocr_to_target` | Ob das Ergebnis der jeweiligen Taste nach `copy_scans_to` kopiert wird. |
 | `brother_button_scan_args_file`, `brother_button_scan_args_email` | Zusätzliche `scanimage`-Argumente. |
 | `brother_trigger_image_webhook_id`, `brother_trigger_ocr_webhook_id` | Home-Assistant-Webhooks für Image bzw. OCR. |
-| `datenfresser_enabled` (aus), `datenfresser_path` | Zusätzliche Kopie in einen Eingangsordner (Standard `/share/datenfresser/inbox`). |
+| `datenfresser_enabled` (aus), `datenfresser_path` | Zusätzliche Kopie in einen Eingangsordner (Standard `/share/datenfresser/inbox`). Entfällt, wenn der Scan schon unter `/share/paperless…` liegt. |
 
 ```yaml
 # Brother-Modus (Beispiel)
@@ -115,7 +115,7 @@ Das Add-on meldet sich alle 10 s per SNMP am Gerät an, wird per UDP 54926 benac
 IPP Everywhere/AirPrint, Bekanntgabe per mDNS/DNS-SD auf `fax_printer_port` (Standard 631; ist er belegt, startet der Drucker nicht). Optional `fax_printer_host_ip`. Der Drucker sendet nie von selbst:
 
 - Enthält der Dokumentname `Fax <Nummer>` (auch `Telefax`, `Fax-Nr.`, `Faxnummer:`, `Fax an`; Nummer beginnt mit `0` oder `+`, mindestens 6 Ziffern), wird genau einmal gesendet, z. B. `Fax 0521 1234567 Rechnung`. Punkte sind keine Trennzeichen, damit Datumsangaben nicht als Nummer gelten.
-- Ohne, mit mehreren oder mit ungültiger Nummer wartet der Auftrag unter **Wartende Faxe** (Vorschau, Nummer, Bestätigen, Senden oder Verwerfen) und Home Assistant zeigt eine Benachrichtigung. Nach `fax_printer_wait_hours` (Standard 24) wird er gelöscht.
+- Ohne, mit mehreren oder mit ungültiger Nummer, oder wenn direkt hinter der Nummer ein Datum oder eine kurze Zahl steht (`Fax 0521 1234567 05.12.2026`), wartet der Auftrag unter **Wartende Faxe** (Vorschau, Nummer, Bestätigen, Senden oder Verwerfen) und Home Assistant zeigt eine Benachrichtigung. Nach `fax_printer_wait_hours` (Standard 24) wird er gelöscht.
 - Zugriff nur aus lokalen Netzen; `BRFAX`, Verwaltung und Abbrechen nur im Add-on.
 
 ## Netzwerkdrucker „HA-Scan“ (ab 1.10.0, `scan_printer_enable`, aus)

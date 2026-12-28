@@ -8,10 +8,12 @@ on:
     paths:
       - "scanservjs/**"
       - "scanservjs-ai/**"
+      - "scanservjs-rag/**"
   pull_request:
     paths:
       - "scanservjs/**"
       - "scanservjs-ai/**"
+      - "scanservjs-rag/**"
 
 jobs:
   test:
@@ -47,3 +49,8 @@ jobs:
         run: |
           pip install -r scanservjs-ai/scripts/requirements.txt
           pytest scanservjs-ai/scripts/tests/
+
+      - name: Python-Tests (Dokumentensuche)
+        run: |
+          pip install -r scanservjs-rag/app/requirements.txt
+          cd scanservjs-rag/app && pytest tests/

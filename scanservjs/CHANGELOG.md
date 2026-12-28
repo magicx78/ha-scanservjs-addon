@@ -1,5 +1,22 @@
 # Änderungsprotokoll
 
+## 1.13.1
+
+**Behoben**
+
+- Drucker „HA-Fax“: Steht direkt hinter der Nummer ein Datum oder eine Zahl („Fax 0521 123456 05.12.2026“), wird nicht mehr gesendet, sondern im Wartebereich nachgefragt. Bisher konnten diese Ziffern an die Nummer geraten.
+- Faxnummern wie „+49 (0)521 …“ werden richtig gewählt, ohne die 0 in Klammern.
+- Bricht der Fax-Empfang mittendrin ab, bleiben die schon übertragenen Seiten in `/data/fax/failed` erhalten.
+- Ein einzelner Eintrag in `airscan_devices` oder `saned_net_hosts` wurde ignoriert, bei mehreren der letzte. Auch `generic_scanner_ip` wirkt jetzt.
+- Ein abgebrochener Download des Brother-Treibers blieb gespeichert und verhinderte die Installation dauerhaft. Er wird jetzt erkannt und neu geladen; eine falsche Prüfsumme stoppt die Installation.
+- Netzwerk noch nicht bereit oder Brother-Registrierung fehlgeschlagen: Die App startet trotzdem.
+- Brother-IDs neben anderen Geräten in `devices` funktionieren jetzt.
+- Drucker „HA-Scan“: Ein Datum am Ende des Namens („Rechnung 05.12.2026“) wird nicht mehr abgeschnitten.
+
+**Geändert**
+
+- Mit `datenfresser_enabled` landet ein Tastenscan, der schon im Paperless-Ordner liegt, nicht noch einmal in der Datenfresser-Inbox.
+
 ## 1.13.0
 
 - Fax empfangen: Die Benachrichtigung aufs Handy zeigt jetzt ein Vorschaubild der ersten Seite; Antippen öffnet die App. Dafür den Blueprint „scanservjs – Fax empfangen“ einmal neu importieren.

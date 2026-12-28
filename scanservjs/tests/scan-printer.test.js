@@ -36,6 +36,13 @@ test('Einzelblatt, JPG, Original, SW, 600 dpi mit Leerzeichen', () => {
   assert.deepEqual([r.mode, r.resolution], ['lineart', 600]);
 });
 
+test('Datum und Nummern am Ende des Namens bleiben stehen', () => {
+  const name = title => opts.parseJob(title, '', DEFAULTS).name;
+  assert.equal(name('Rechnung 05.12.2026'), 'Rechnung 05 12 2026');
+  assert.equal(name('Rechnung 05.12.2026.pdf'), 'Rechnung 05 12 2026');
+  assert.equal(name('Vertrag Nr.123'), 'Vertrag Nr 123');
+});
+
 test('Dateiendung zaehlt nicht als Schluesselwort und wird aus dem Namen entfernt', () => {
   const r = opts.parseJob('Urlaub.jpg', '', { ...DEFAULTS, format: 'pdf_ocr' });
   assert.equal(r.format, 'pdf_ocr');

@@ -4,9 +4,10 @@ set -euo pipefail
 CONFIG_PATH="/data/options.json"
 DELIMITER="${DELIMITER:-;}"
 APP_DIR="${APP_DIR:-}"
-RUNTIME_REVISION="2026-12-28-r38"
+RUNTIME_REVISION="2026-12-28-r39"
 DEVICE_CACHE_DIR="/data/scanservjs"
 BROTHER_DEB_CACHE_DIR="/data/brother-cache"
+AIRSCAN_CONF="${AIRSCAN_CONF:-/etc/sane.d/airscan.conf}"
 
 log() {
   bashio::log.info "$*"
@@ -80,12 +81,13 @@ opt() {
 
 route_interface_for_ip() {
   local ip="$1"
-  ip route get "$ip" 2>/dev/null | awk '{for (i=1; i<=NF; i++) if ($i=="dev") {print $(i+1); exit}}'
+  # "|| true": ohne Route (Netz noch nicht da, Hostname) darf der Start nicht abbrechen.
+  { ip route get "$ip" 2>/dev/null || true; } | awk '{for (i=1; i<=NF; i++) if ($i=="dev") {print $(i+1); exit}}'
 }
 
 route_source_for_ip() {
   local ip="$1"
-  ip route get "$ip" 2>/dev/null | awk '{for (i=1; i<=NF; i++) if ($i=="src") {print $(i+1); exit}}'
+  { ip route get "$ip" 2>/dev/null || true; } | awk '{for (i=1; i<=NF; i++) if ($i=="src") {print $(i+1); exit}}'
 }
 
 normalize_brother_model() {
@@ -119,9 +121,25 @@ detect_app_dir() {
 }
 
 ensure_airscan_config() {
-  local file="/etc/sane.d/airscan.conf"
+  local file="${AIRSCAN_CONF}"
   touch "$file"
   grep -Fqx "[devices]" "$file" || printf "[devices]\n" >> "$file"
+}
+
+# Traegt eine Zeile direkt unter [devices] ein. Am Dateiende stuende sie im
+# letzten Abschnitt ([blacklist]) und airscan wuerde sie nicht als Geraet lesen.
+add_airscan_device() {
+  local line="$1"
+  local file="${AIRSCAN_CONF}"
+  local tmp
+
+  tmp="$(mktemp)" || return 1
+  LINE="$line" awk '
+    $0 == ENVIRON["LINE"] { next }
+    { print }
+    $0 == "[devices]" && !done { print ENVIRON["LINE"]; done = 1 }
+  ' "$file" > "$tmp" && cat "$tmp" > "$file"
+  rm -f "$tmp"
 }
 
 ensure_generic_airscan_fallbacks() {
@@ -130,8 +148,8 @@ ensure_generic_airscan_fallbacks() {
   [[ -n "$ip" && "$ip" != "null" ]] || return 0
 
   ensure_airscan_config
-  ensure_line "Generic eSCL = http://${ip}/eSCL, eSCL" "/etc/sane.d/airscan.conf"
-  ensure_line "Generic WSD = http://${ip}/WebServices/ScannerService, WSD" "/etc/sane.d/airscan.conf"
+  add_airscan_device "Generic eSCL = http://${ip}/eSCL, eSCL"
+  add_airscan_device "Generic WSD = http://${ip}/WebServices/ScannerService, WSD"
 }
 
 ensure_snmp_runtime_dirs() {
@@ -166,7 +184,20 @@ resolve_copy_scans_to() {
 }
 
 split_delim_lines() {
-  printf "%s" "$1" | tr "${DELIMITER}" '\n' | sed '/^[[:space:]]*$/d'
+  # printf mit Zeilenende: "read" verwirft sonst den letzten (oder einzigen) Eintrag.
+  printf "%s\n" "$1" | tr "${DELIMITER}" '\n' | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//; /^$/d'
+}
+
+# Brother-IDs enthalten selbst ein Semikolon (brother4:net1;dev0). Stehen sie in
+# DEVICES neben anderen Geraeten, zerlegt scanservjs sie am DELIMITER. Dann auf
+# '|' umstellen. Erst aufrufen, wenn alle Listen-Optionen gelesen sind.
+protect_brother_devices() {
+  [[ "${DELIMITER}" == ";" && "${DEVICES:-}" =~ brother[0-9]+:net[0-9]+\;dev[0-9]+ ]] || return 0
+  DEVICES="$(printf '%s' "${DEVICES}" \
+    | sed -E 's/(brother[0-9]+:net[0-9]+);(dev[0-9]+)/\1\x01\2/g' | tr ';\001' '|;')"
+  DELIMITER="|"
+  export DELIMITER
+  log "Geraeteliste mit Trennzeichen '|': ${DEVICES}"
 }
 
 join_delim_lines() {
@@ -219,7 +250,7 @@ brother_button_target_dir() {
 }
 
 first_delim_item() {
-  printf "%s" "$1" | tr "${DELIMITER}" '\n' | sed -n '/^[[:space:]]*$/d;1p'
+  split_delim_lines "$1" | sed -n '1p'
 }
 
 first_device_item() {
@@ -476,6 +507,34 @@ resolve_brother_registered_ip() {
   return 1
 }
 
+# true, wenn das Paket vollstaendig lesbar ist (kein abgebrochener Download).
+deb_ok() {
+  [[ -s "$1" ]] && dpkg-deb --fsys-tarfile "$1" >/dev/null 2>&1
+}
+
+# Laedt ein .deb und legt nur ein vollstaendiges Paket im Zwischenspeicher ab.
+download_deb() {
+  local url="$1"
+  local target="$2"
+  local cache="${3:-}"
+
+  if ! curl -fL --retry 3 --retry-delay 2 -o "$target" "$url"; then
+    warn "Download fehlgeschlagen: ${url}"
+    rm -f "$target"
+    return 1
+  fi
+  if ! deb_ok "$target"; then
+    warn "Download ist kein vollstaendiges .deb Paket: ${url}"
+    rm -f "$target"
+    return 1
+  fi
+  if [[ -n "$cache" ]]; then
+    { cp -f "$target" "${cache}.part" && mv -f "${cache}.part" "$cache"; } 2>/dev/null || true
+  fi
+}
+
+# Wird mit "|| err" aufgerufen: set -e gilt darin nicht, jeder Fehler braucht
+# deshalb ein eigenes "return 1".
 install_brscan4() {
   local accept="$1"
   local source="$2"
@@ -522,21 +581,21 @@ install_brscan4() {
   mkdir -p "${BROTHER_DEB_CACHE_DIR}" 2>/dev/null || true
 
   if [[ "$has_brscan4" != "true" ]]; then
-    if [[ "$source" == "auto" && -s "$cache_brscan4" ]]; then
+    if [[ "$source" == "auto" ]] && deb_ok "$cache_brscan4"; then
       log "brscan4 aus Cache: ${cache_brscan4}"
-      cp -f "$cache_brscan4" "$deb"
+      cp -f "$cache_brscan4" "$deb" || return 1
     elif [[ "$source" == "local" ]]; then
       if [[ -z "$local_path" || "$local_path" == "null" || ! -f "$local_path" ]]; then
         err "Lokale .deb Datei fehlt: ${local_path}"
         return 1
       fi
-      cp -f "$local_path" "$deb"
+      cp -f "$local_path" "$deb" || return 1
     elif [[ "$source" == "url" ]]; then
       if [[ -z "$url" || "$url" == "null" ]]; then
         err "brother_driver_source=url, aber brother_driver_url ist leer."
         return 1
       fi
-      curl -fL --retry 3 --retry-delay 2 -o "$deb" "$url"
+      download_deb "$url" "$deb" || return 1
     else
       local lnk debname
       lnk="$(curl -fsSL "https://download.brother.com/pub/com/linux/linux/infs/brscan4.lnk")"
@@ -545,13 +604,16 @@ install_brscan4() {
         err "Konnte DEB64 aus brscan4.lnk nicht parsen."
         return 1
       fi
-      curl -fL --retry 3 --retry-delay 2 -o "$deb" "https://download.brother.com/pub/com/linux/linux/packages/${debname}"
-      cp -f "$deb" "$cache_brscan4" 2>/dev/null || true
+      download_deb "https://download.brother.com/pub/com/linux/linux/packages/${debname}" "$deb" "$cache_brscan4" || return 1
     fi
 
     if [[ -n "$sha" && "$sha" != "null" ]]; then
       log "Pruefe SHA256 fuer brscan4 Paket"
-      echo "${sha}  ${deb}" | sha256sum -c -
+      if ! echo "${sha}  ${deb}" | sha256sum -c -; then
+        err "SHA256 stimmt nicht mit brother_driver_sha256 ueberein - brscan4 wird nicht installiert."
+        rm -f "$deb" "$cache_brscan4"
+        return 1
+      fi
     fi
 
     dpkg -i "$deb" || dpkg_failed="true"
@@ -560,17 +622,19 @@ install_brscan4() {
   fi
 
   if [[ "$has_skey" != "true" ]]; then
-    if [[ -s "$cache_skey" ]]; then
+    if deb_ok "$cache_skey"; then
       log "brscan-skey aus Cache: ${cache_skey}"
       cp -f "$cache_skey" "$skey_deb"
-    else
-      if ! curl -fL --retry 3 --retry-delay 2 -o "$skey_deb" "$skey_url_current"; then
-        warn "Aktuelle brscan-skey URL fehlgeschlagen, versuche Legacy URL"
-        curl -fL --retry 3 --retry-delay 2 -o "$skey_deb" "$skey_url_legacy"
-      fi
-      cp -f "$skey_deb" "$cache_skey" 2>/dev/null || true
+    elif ! download_deb "$skey_url_current" "$skey_deb" "$cache_skey"; then
+      warn "Aktuelle brscan-skey URL fehlgeschlagen, versuche Legacy URL"
+      download_deb "$skey_url_legacy" "$skey_deb" "$cache_skey" || true
     fi
-    dpkg -i "$skey_deb" || dpkg_failed="true"
+    if [[ -s "$skey_deb" ]]; then
+      dpkg -i "$skey_deb" || dpkg_failed="true"
+    else
+      # Scannen geht auch ohne brscan-skey, nur die Tasten am Geraet nicht.
+      err "brscan-skey nicht ladbar - Scan-Tasten am Geraet ohne Funktion bis zum naechsten Start"
+    fi
   fi
 
   if [[ "$dpkg_failed" == "true" ]]; then
@@ -1362,7 +1426,7 @@ main() {
   if [[ -n "$AIRSCAN_DEVICES" && "$AIRSCAN_DEVICES" != "null" ]]; then
     ensure_airscan_config
     while IFS= read -r devline; do
-      grep -Fqx "$devline" /etc/sane.d/airscan.conf 2>/dev/null || sed -i "/^\[devices\]/a $devline" /etc/sane.d/airscan.conf
+      add_airscan_device "$devline"
     done < <(split_delim_lines "$AIRSCAN_DEVICES")
   elif [[ "$fast_brother" == "true" ]]; then
     log "AirScan Fallback uebersprungen (brother_fast_discovery)"
@@ -1402,7 +1466,8 @@ main() {
       || err "brscan4/brscan-skey Installation fehlgeschlagen - scanservjs startet trotzdem"
     ensure_brother_sane_links
     setup_brother_library_paths
-    register_brother "$doreg" "$bname" "$bmodel" "$bip" "$bnode" "$bow"
+    register_brother "$doreg" "$bname" "$bmodel" "$bip" "$bnode" "$bow" \
+      || err "Brother-Registrierung fehlgeschlagen - scanservjs startet trotzdem"
     if [[ -n "$bip" && "$bip" != "null" ]]; then
       configure_brscan_skey "$bip"
     fi
@@ -1445,6 +1510,8 @@ main() {
       warn "Keine Brother-Geraete-ID ermittelt - scanservjs sucht per scanimage -L (nur brother4)"
     fi
   fi
+
+  protect_brother_devices
 
   if command -v brsaneconfig4 >/dev/null 2>&1; then
     log_cmd_output_timeout "brsaneconfig4 -q" 5 brsaneconfig4 -q
