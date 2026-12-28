@@ -343,7 +343,7 @@ def main() -> None:
                     consecutive_errors = 0  # Reset bei erfolgreichem Durchlauf
                 else:
                     if consecutive_errors == 0:
-                        logger.debug(f"consume-Ordner nicht vorhanden – warte")
+                        logger.debug("consume-Ordner nicht vorhanden – warte")
                     consecutive_errors += 1
 
                 time.sleep(poll_secs)

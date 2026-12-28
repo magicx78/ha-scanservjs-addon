@@ -19,10 +19,10 @@ sys.path.insert(0, str(SCRIPT_DIR))
 
 import yaml  # noqa: E402 (nach sys.path-Setup)
 
-from claude_namer import ClaudeNamer
-from duplicate_check import DuplicateChecker
-from ha_notify import HANotifier
-from paperless_api import PaperlessAPI
+from claude_namer import ClaudeNamer  # noqa: E402
+from duplicate_check import DuplicateChecker  # noqa: E402
+from ha_notify import HANotifier  # noqa: E402
+from paperless_api import PaperlessAPI  # noqa: E402
 
 
 # ---------------------------------------------------------------------------

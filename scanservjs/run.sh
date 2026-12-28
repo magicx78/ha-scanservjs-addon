@@ -4,7 +4,7 @@ set -euo pipefail
 CONFIG_PATH="/data/options.json"
 DELIMITER="${DELIMITER:-;}"
 APP_DIR="${APP_DIR:-}"
-RUNTIME_REVISION="2026-11-30-r37"
+RUNTIME_REVISION="2026-12-28-r38"
 DEVICE_CACHE_DIR="/data/scanservjs"
 BROTHER_DEB_CACHE_DIR="/data/brother-cache"
 
@@ -63,9 +63,19 @@ log_cmd_output_timeout() {
   fi
 }
 
+# Alle Addon-Optionen einmal einlesen (ein jq-Aufruf statt einem je Option).
+declare -gA OPTIONS=()
+load_options() {
+  local assignments
+  assignments="$(jq -r 'to_entries[] | select(.value != null) | @sh "OPTIONS[\(.key)]=\(.value | tostring)"' "${CONFIG_PATH}")" || return 1
+  OPTIONS=()
+  eval "${assignments}"
+}
+
+# opt <name> [standard]: Wert der Option. Der Standard gilt nur, wenn die Option
+# fehlt (oder null ist); ein gesetztes false bleibt false.
 opt() {
-  local query="$1"
-  jq -r "${query}" "${CONFIG_PATH}"
+  printf '%s\n' "${OPTIONS[$1]-${2:-}}"
 }
 
 route_interface_for_ip() {
@@ -271,7 +281,8 @@ discover_brother_device_ids() {
   } | grep -Eo 'brother[0-9]+:net[0-9]+;dev[0-9]+' | awk '!seen[$0]++' || true
 }
 
-probe_brother_device_ids() {
+# Gibt die erste antwortende Brother-ID aus und hoert dann auf zu suchen.
+probe_brother_device_id() {
   local net_idx dev_idx candidate
   local output
 
@@ -282,9 +293,10 @@ probe_brother_device_ids() {
       candidate="brother4:net${net_idx};dev${dev_idx}"
       if output="$(run_with_timeout 8 scanimage -A -d "$candidate" 2>&1)" && grep -Fq "All options specific to device" <<<"$output"; then
         printf "%s\n" "$candidate"
+        return 0
       fi
     done
-  done | awk '!seen[$0]++'
+  done
 }
 
 ensure_brother_sane_links() {
@@ -349,6 +361,9 @@ install_brother_button_scripts() {
   log "Brother Button-Skripte installiert: ${dst_dir}"
 }
 
+# true, wenn die Suche das Geraet gerade erfolgreich abgefragt hat.
+BROTHER_DEVICE_PROBED="false"
+
 write_brother_button_env() {
   local scanner_name="$1"
   local env_file default_device output_dir app_dir_detected
@@ -361,7 +376,8 @@ write_brother_button_env() {
     default_device="$(discover_brother_device_ids | head -n 1 || true)"
   fi
   if [[ -z "$default_device" ]]; then
-    default_device="$(probe_brother_device_ids | head -n 1 || true)"
+    default_device="$(probe_brother_device_id)"
+    [[ -z "$default_device" ]] || BROTHER_DEVICE_PROBED="true"
   fi
 
   output_dir="/data/output"
@@ -997,9 +1013,9 @@ configure_fax_queue() {
 setup_fax() {
   local scanner_ip="$1"
   local url sha uri
-  url="$(opt '.fax_driver_url // ""')"
-  sha="$(opt '.fax_driver_sha256 // ""')"
-  uri="$(opt '.fax_device_uri // ""')"
+  url="$(opt fax_driver_url)"
+  sha="$(opt fax_driver_sha256)"
+  uri="$(opt fax_device_uri)"
   if ! is_set "$url"; then
     url="${FAX_DRIVER_URL_DEFAULT}"
     is_set "$sha" || sha="${FAX_DRIVER_SHA256_DEFAULT}"
@@ -1149,8 +1165,8 @@ setup_scan_printer() {
 # $1: Brother-IP (nur fuer die Routenwahl), $2: Komma-Liste der Warteschlangen.
 start_printer_mdns() {
   local ip="$1" queues="$2" host_ip
-  host_ip="$(opt '.fax_printer_host_ip // ""')"
-  is_set "$host_ip" || host_ip="$(opt '.scan_printer_host_ip // ""')"
+  host_ip="$(opt fax_printer_host_ip)"
+  is_set "$host_ip" || host_ip="$(opt scan_printer_host_ip)"
   is_set "$host_ip" || host_ip=""
   export FAX_MDNS_PORT="${CUPS_NET_PORT}" FAX_MDNS_QUEUES="${queues}" FAX_MDNS_HOST_IP="${host_ip}" FAX_MDNS_ROUTE_TO="${ip}" SCAN_PRINTER_DIR
   python3 /opt/scanservjs-fax/fax-mdns.py &
@@ -1167,8 +1183,8 @@ FAX_RX_MAX_RESTARTS=5
 
 start_fax_receiver() {
   local ip="$1" name host_ip
-  name="$(opt '.fax_receive_name // "HA-Fax"')"
-  host_ip="$(opt '.fax_receive_host_ip // ""')"
+  name="$(opt fax_receive_name "HA-Fax")"
+  host_ip="$(opt fax_receive_host_ip)"
   if ! is_set "$ip"; then
     err "fax_receive_enable: brother_scanner_ip fehlt - Fax-Empfang nicht gestartet"
     return 1
@@ -1217,72 +1233,76 @@ main() {
     return 1
   fi
 
+  if ! load_options; then
+    err "Addon-Konfiguration nicht lesbar: ${CONFIG_PATH}"
+    return 1
+  fi
+
   log "Runtime-Revision: ${RUNTIME_REVISION}"
 
-  SANED_NET_HOSTS="$(opt '.saned_net_hosts // ""')"
-  AIRSCAN_DEVICES="$(opt '.airscan_devices // ""')"
-  SCANIMAGE_LIST_IGNORE="$(opt '.scanimage_list_ignore // false')"
-  DEVICES="$(opt '.devices // ""')"
-  OCR_LANG="$(opt '.ocr_lang // "eng"')"
+  SANED_NET_HOSTS="$(opt saned_net_hosts)"
+  AIRSCAN_DEVICES="$(opt airscan_devices)"
+  SCANIMAGE_LIST_IGNORE="$(opt scanimage_list_ignore false)"
+  DEVICES="$(opt devices)"
+  OCR_LANG="$(opt ocr_lang "eng")"
   local copy_scans_to_mode copy_scans_to_custom
-  copy_scans_to_mode="$(opt '.copy_scans_to_mode // "custom"')"
-  copy_scans_to_custom="$(opt '.copy_scans_to // ""')"
+  copy_scans_to_mode="$(opt copy_scans_to_mode "custom")"
+  copy_scans_to_custom="$(opt copy_scans_to)"
   COPY_SCANS_TO="$(resolve_copy_scans_to "$copy_scans_to_mode" "$copy_scans_to_custom")"
   local generic_scanner_ip
-  generic_scanner_ip="$(opt '.generic_scanner_ip // ""')"
-  BROTHER_BUTTON_OUTPUT_DIR_OVERRIDE="$(opt '.brother_button_output_dir // ""')"
-  BROTHER_SCAN_SOURCE="$(opt '.brother_scan_source // "ADF"')"
+  generic_scanner_ip="$(opt generic_scanner_ip)"
+  BROTHER_BUTTON_OUTPUT_DIR_OVERRIDE="$(opt brother_button_output_dir)"
+  BROTHER_SCAN_SOURCE="$(opt brother_scan_source "ADF")"
   case "${BROTHER_SCAN_SOURCE}" in
     FB|ADF) ;;
     *) BROTHER_SCAN_SOURCE="ADF" ;;
   esac
   # Kopie der Tastenscans in die Datenfresser-Inbox nur auf ausdruecklichen
-  # Wunsch (der Datenfresser gehoert zu scanservjs-ai). jq: "// x" wuerde ein
-  # gesetztes false ueberschreiben, daher explizit auf null pruefen.
-  DATENFRESSER_ENABLED="$(opt 'if .datenfresser_enabled == null then false else .datenfresser_enabled end')"
-  DATENFRESSER_INBOX="$(opt '.datenfresser_path // "/share/datenfresser/inbox"')"
-  BROTHER_BUTTON_DEFAULT_RESOLUTION="$(opt '.brother_button_default_resolution // 300')"
-  BROTHER_BUTTON_SCAN_FORMAT="$(opt '.brother_button_scan_format // "jpeg"')"
-  BROTHER_IMAGE_OUTPUT_FORMAT="$(opt '.brother_image_output_format // "jpg"')"
-  BROTHER_OCR_OUTPUT_FORMAT="$(opt '.brother_ocr_output_format // "pdf"')"
-  BROTHER_COPY_FILE_TO_TARGET="$(opt '.brother_copy_file_to_target // true')"
-  BROTHER_COPY_EMAIL_TO_TARGET="$(opt '.brother_copy_email_to_target // true')"
-  BROTHER_COPY_IMAGE_TO_TARGET="$(opt '.brother_copy_image_to_target // false')"
-  BROTHER_COPY_OCR_TO_TARGET="$(opt '.brother_copy_ocr_to_target // false')"
-  BROTHER_BUTTON_SCAN_ARGS_FILE="$(opt '.brother_button_scan_args_file // ""')"
-  BROTHER_BUTTON_SCAN_ARGS_EMAIL="$(opt '.brother_button_scan_args_email // ""')"
-  BROTHER_TRIGGER_IMAGE_WEBHOOK_ID="$(opt '.brother_trigger_image_webhook_id // ""')"
-  BROTHER_TRIGGER_OCR_WEBHOOK_ID="$(opt '.brother_trigger_ocr_webhook_id // ""')"
+  # Wunsch (der Datenfresser gehoert zu scanservjs-ai).
+  DATENFRESSER_ENABLED="$(opt datenfresser_enabled false)"
+  DATENFRESSER_INBOX="$(opt datenfresser_path "/share/datenfresser/inbox")"
+  BROTHER_BUTTON_DEFAULT_RESOLUTION="$(opt brother_button_default_resolution 300)"
+  BROTHER_BUTTON_SCAN_FORMAT="$(opt brother_button_scan_format "jpeg")"
+  BROTHER_IMAGE_OUTPUT_FORMAT="$(opt brother_image_output_format "jpg")"
+  BROTHER_OCR_OUTPUT_FORMAT="$(opt brother_ocr_output_format "pdf")"
+  BROTHER_COPY_FILE_TO_TARGET="$(opt brother_copy_file_to_target true)"
+  BROTHER_COPY_EMAIL_TO_TARGET="$(opt brother_copy_email_to_target true)"
+  BROTHER_COPY_IMAGE_TO_TARGET="$(opt brother_copy_image_to_target false)"
+  BROTHER_COPY_OCR_TO_TARGET="$(opt brother_copy_ocr_to_target false)"
+  BROTHER_BUTTON_SCAN_ARGS_FILE="$(opt brother_button_scan_args_file)"
+  BROTHER_BUTTON_SCAN_ARGS_EMAIL="$(opt brother_button_scan_args_email)"
+  BROTHER_TRIGGER_IMAGE_WEBHOOK_ID="$(opt brother_trigger_image_webhook_id)"
+  BROTHER_TRIGGER_OCR_WEBHOOK_ID="$(opt brother_trigger_ocr_webhook_id)"
   local fallback_scanner_ip
   fallback_scanner_ip="${generic_scanner_ip}"
   if [[ -z "$fallback_scanner_ip" || "$fallback_scanner_ip" == "null" ]]; then
-    fallback_scanner_ip="$(opt '.brother_scanner_ip // ""')"
+    fallback_scanner_ip="$(opt brother_scanner_ip)"
   fi
   local device_cache output_dir_opt
-  device_cache="$(opt 'if .device_cache == null then true else .device_cache end')"
-  output_dir_opt="$(opt '.output_dir // ""')"
-  SCANSERVJS_SINGLE_SHEET_PIPELINES="$(opt 'if .single_sheet_pipelines == null then true else .single_sheet_pipelines end')"
+  device_cache="$(opt device_cache true)"
+  output_dir_opt="$(opt output_dir)"
+  SCANSERVJS_SINGLE_SHEET_PIPELINES="$(opt single_sheet_pipelines true)"
   export SCANSERVJS_SINGLE_SHEET_PIPELINES
   log "Einzelblatt-Pipelines (je Seite ein Paperless-Dokument): ${SCANSERVJS_SINGLE_SHEET_PIPELINES}"
-  FAX_ENABLE="$(opt 'if .fax_enable == null then false else .fax_enable end')"
-  FAX_RX_ENABLE="$(opt 'if .fax_receive_enable == null then false else .fax_receive_enable end')"
-  FAX_PRINTER_ENABLE="$(opt 'if .fax_printer_enable == null then false else .fax_printer_enable end')"
-  FAX_PRINT_WAIT_HOURS="$(opt '.fax_printer_wait_hours // 24')"
+  FAX_ENABLE="$(opt fax_enable false)"
+  FAX_RX_ENABLE="$(opt fax_receive_enable false)"
+  FAX_PRINTER_ENABLE="$(opt fax_printer_enable false)"
+  FAX_PRINT_WAIT_HOURS="$(opt fax_printer_wait_hours 24)"
   # Addon-Slug fuer den Link in HA-Benachrichtigungen (Hostname 1234abcd-scanservjs).
   FAX_ADDON_SLUG="$(hostname 2>/dev/null | sed 's/-/_/')"
   export FAX_ENABLE FAX_RX_ENABLE FAX_PRINTER_ENABLE FAX_PRINT_WAIT_HOURS FAX_ADDON_SLUG FAX_DATA_DIR FAX_QUEUE
   # Scan-Drucker HA-Scan (Optionen scan_printer_*), ausgewertet in scan-printer.js.
-  SCAN_PRINTER_ENABLE="$(opt 'if .scan_printer_enable == null then false else .scan_printer_enable end')"
-  SCAN_PRINTER_FORMAT="$(opt '.scan_printer_format // "pdf"')"
-  SCAN_PRINTER_MODE="$(opt '.scan_printer_mode // "auto"')"
-  SCAN_PRINTER_RESOLUTION="$(opt '.scan_printer_resolution // 300')"
-  SCAN_PRINTER_COPY_TO_TARGET="$(opt 'if .scan_printer_copy_to_target == null then true else .scan_printer_copy_to_target end')"
+  SCAN_PRINTER_ENABLE="$(opt scan_printer_enable false)"
+  SCAN_PRINTER_FORMAT="$(opt scan_printer_format "pdf")"
+  SCAN_PRINTER_MODE="$(opt scan_printer_mode "auto")"
+  SCAN_PRINTER_RESOLUTION="$(opt scan_printer_resolution 300)"
+  SCAN_PRINTER_COPY_TO_TARGET="$(opt scan_printer_copy_to_target true)"
   export SCAN_PRINTER_FORMAT SCAN_PRINTER_MODE SCAN_PRINTER_RESOLUTION SCAN_PRINTER_COPY_TO_TARGET SCAN_PRINTER_DIR
   # Home-Assistant-Anbindung (Ereignisse/Sensoren) und Verlauf (Optionen ha_integration,
   # fax_receive_notify, history_keep). FAX_RX_KEEP: aufbewahrte empfangene Faxe.
-  HA_INTEGRATION="$(opt 'if .ha_integration == null then true else .ha_integration end')"
-  FAX_RX_NOTIFY="$(opt 'if .fax_receive_notify == null then true else .fax_receive_notify end')"
-  FAX_HISTORY_KEEP="$(opt '.history_keep // 50')"
+  HA_INTEGRATION="$(opt ha_integration true)"
+  FAX_RX_NOTIFY="$(opt fax_receive_notify true)"
+  FAX_HISTORY_KEEP="$(opt history_keep 50)"
   if [[ ! "${FAX_HISTORY_KEEP}" =~ ^[0-9]+$ ]] || (( FAX_HISTORY_KEEP > 1000 )); then
     warn "history_keep '${FAX_HISTORY_KEEP}' ungueltig - verwende 50"
     FAX_HISTORY_KEEP=50
@@ -1295,12 +1315,12 @@ main() {
   # Schnelle Brother-Erkennung: nur wenn ausschliesslich der Brother genutzt
   # wird (kein AirScan/saned/generische IP, keine fremden Eintraege in devices).
   local benable fast_brother="false" fast_requested
-  benable="$(opt '.brother_enable // false')"
+  benable="$(opt brother_enable false)"
   if [[ "${ENABLE_BROTHER_SUPPORT}" != "true" ]]; then
     benable="false"
     log "Brother Support per ENABLE_BROTHER_SUPPORT=false deaktiviert"
   fi
-  fast_requested="$(opt 'if .brother_fast_discovery == null then true else .brother_fast_discovery end')"
+  fast_requested="$(opt brother_fast_discovery true)"
   if [[ "$benable" == "true" && "$fast_requested" == "true" ]]; then
     local other_devices
     other_devices="$(printf "%s" "${DEVICES:-}" | sed -E 's/brother[0-9]+:net[0-9]+;dev[0-9]+//g' | tr -d ';[:space:]')"
@@ -1357,17 +1377,17 @@ main() {
   if [[ "$benable" == "true" ]]; then
     local baccept bsrc burl bsha blocal doreg bname bmodel bip bnode bow recovered_ip
     log "Brother Support aktiviert"
-    baccept="$(opt '.brother_accept_eula // false')"
-    bsrc="$(opt '.brother_driver_source // "auto"')"
-    burl="$(opt '.brother_driver_url // ""')"
-    bsha="$(opt '.brother_driver_sha256 // ""')"
-    blocal="$(opt '.brother_driver_local_path // ""')"
-    doreg="$(opt '.brother_register_scanner // true')"
-    bname="$(opt '.brother_scanner_name // "Brother"')"
-    bmodel="$(opt '.brother_scanner_model // "MFC-L2700DW"')"
-    bip="$(opt '.brother_scanner_ip // ""')"
-    bnode="$(opt '.brother_scanner_nodename // ""')"
-    bow="$(opt '.brother_overwrite_existing // false')"
+    baccept="$(opt brother_accept_eula false)"
+    bsrc="$(opt brother_driver_source "auto")"
+    burl="$(opt brother_driver_url)"
+    bsha="$(opt brother_driver_sha256)"
+    blocal="$(opt brother_driver_local_path)"
+    doreg="$(opt brother_register_scanner true)"
+    bname="$(opt brother_scanner_name "Brother")"
+    bmodel="$(opt brother_scanner_model "MFC-L2700DW")"
+    bip="$(opt brother_scanner_ip)"
+    bnode="$(opt brother_scanner_nodename)"
+    bow="$(opt brother_overwrite_existing false)"
 
     if [[ -z "$bip" || "$bip" == "null" ]] && [[ -z "$bnode" || "$bnode" == "null" ]]; then
       recovered_ip="$(resolve_brother_registered_ip "$bname" || true)"
@@ -1404,7 +1424,6 @@ main() {
     if [[ -z "$primary_brother_device" && -n "${BROTHER_DEFAULT_DEVICE_RESOLVED:-}" ]]; then
       primary_brother_device="${BROTHER_DEFAULT_DEVICE_RESOLVED}"
     fi
-    warmup_brother_device "$primary_brother_device"
   fi
 
   if [[ "$fast_brother" == "true" ]]; then
@@ -1438,6 +1457,18 @@ main() {
 
   setup_device_cache "$device_cache"
 
+  # Mit gespeicherter Geraeteliste braucht scanservjs den Scanner beim Start
+  # nicht: dann im Hintergrund abfragen, damit ein ausgeschalteter Scanner die
+  # Oberflaeche nicht aufhaelt. Ohne Liste wie bisher vorher (nur ein Zugriff
+  # auf den Scanner gleichzeitig).
+  if [[ "${BROTHER_DEVICE_PROBED}" == "true" ]]; then
+    log "Brother Device-Warmup uebersprungen: ${primary_brother_device} hat gerade geantwortet"
+  elif [[ -n "${SCANSERVJS_DEVICES_PATH:-}" ]] && grep -qs '"id"' "${SCANSERVJS_DEVICES_PATH}"; then
+    warmup_brother_device "$primary_brother_device" &
+  else
+    warmup_brother_device "$primary_brother_device"
+  fi
+
   local app_dir
   if ! app_dir="$(detect_app_dir)"; then
     err "scanservjs Einstiegspunkt fehlt. Gepruefte Pfade: /usr/lib/scanservjs/server/server.js, /app/server/server.js"
@@ -1452,21 +1483,21 @@ main() {
   fi
   # Ein gemeinsamer IPP-Port fuer HA-Fax und HA-Scan. Ist HA-Fax an, gilt fax_printer_port.
   if [[ "${FAX_PRINTER_ENABLE}" == "true" ]]; then
-    if ! prepare_net_port "$(opt '.fax_printer_port // 631')" "fax_printer_port"; then
+    if ! prepare_net_port "$(opt fax_printer_port 631)" "fax_printer_port"; then
       FAX_PRINTER_ENABLE="false"
       SCAN_PRINTER_ENABLE="false"
     fi
     local scan_port
-    scan_port="$(opt '.scan_printer_port // 631')"
+    scan_port="$(opt scan_printer_port 631)"
     if [[ "${SCAN_PRINTER_ENABLE}" == "true" && -n "${CUPS_NET_PORT}" && "${scan_port}" != "${CUPS_NET_PORT}" ]]; then
       warn "scan_printer_port ${scan_port} ignoriert: HA-Scan nutzt den Port von HA-Fax (${CUPS_NET_PORT})"
     fi
   elif [[ "${SCAN_PRINTER_ENABLE}" == "true" ]]; then
-    prepare_net_port "$(opt '.scan_printer_port // 631')" "scan_printer_port" || SCAN_PRINTER_ENABLE="false"
+    prepare_net_port "$(opt scan_printer_port 631)" "scan_printer_port" || SCAN_PRINTER_ENABLE="false"
   fi
   if [[ "${FAX_ENABLE}" == "true" ]]; then
     log "Fax senden aktiviert"
-    if ! setup_fax "$(opt '.brother_scanner_ip // ""')"; then
+    if ! setup_fax "$(opt brother_scanner_ip)"; then
       err "Fax-Einrichtung fehlgeschlagen - Fax-Seite zeigt den Fehler, scanservjs startet trotzdem"
       FAX_PRINTER_ENABLE="false"
     fi
@@ -1485,19 +1516,19 @@ main() {
   [[ "${FAX_PRINTER_ENABLE}" == "true" ]] && mdns_queues="${FAX_PRINTER_QUEUE}"
   [[ "${SCAN_PRINTER_ENABLE}" == "true" ]] && mdns_queues="${mdns_queues:+${mdns_queues},}${SCAN_PRINTER_QUEUE}"
   if [[ -n "${mdns_queues}" ]]; then
-    start_printer_mdns "$(opt '.brother_scanner_ip // ""')" "${mdns_queues}"
+    start_printer_mdns "$(opt brother_scanner_ip)" "${mdns_queues}"
   fi
   export FAX_PRINTER_ENABLE SCAN_PRINTER_ENABLE
   if [[ "${FAX_RX_ENABLE}" == "true" ]]; then
     log "Fax empfangen aktiviert"
-    start_fax_receiver "$(opt '.brother_scanner_ip // ""')" || true
+    start_fax_receiver "$(opt brother_scanner_ip)" || true
   fi
   local fax_on="false"
   if [[ "${FAX_ENABLE}" == "true" || "${FAX_RX_ENABLE}" == "true" ]]; then
     fax_on="true"
   fi
   install_addon_pages "${app_dir}" "${fax_on}"
-  apply_ui_theme "${app_dir}" "$(opt '.ui_theme // "owl"')"
+  apply_ui_theme "${app_dir}" "$(opt ui_theme "owl")"
   cd "${app_dir}"
   log "Starte scanservjs"
   local helpers=()
@@ -1520,4 +1551,7 @@ main() {
   return "${rc}"
 }
 
-main "$@"
+# Tests laden nur die Funktionen (scanservjs/tests/shell.test.js).
+if [[ "${SCANSERVJS_RUN_LIB:-}" != "true" ]]; then
+  main "$@"
+fi

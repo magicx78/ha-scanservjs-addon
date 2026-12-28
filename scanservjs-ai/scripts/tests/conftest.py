@@ -20,7 +20,7 @@ def sample_ocr_text():
     """Sample OCR-Text für Classification-Tests."""
     return """
     Firma: Musterfirma
-    Lohnabrechnung für Christian Mustermann
+    Lohnabrechnung für Max Mustermann
     Januar 2024
     Bruttolohn: 3500 EUR
     Steuern: 800 EUR
@@ -35,7 +35,7 @@ def mock_claude_response():
     """Mock Claude API Response für classification."""
     return {
         "tags": ["Musterfirma", "Lohn", "2024"],
-        "person": "Christian-Mustermann",
+        "person": "Max-Mustermann",
         "firma": "Musterfirma",
         "kategorie": "Lohn",
         "beschreibung": "Lohnabrechnung-Januar",

@@ -32,7 +32,7 @@ class TestClaudeNamer:
         assert result["kategorie"] == "Lohn"
         assert "Musterfirma" in result["tags"]
         assert result["konfidenz"] == 0.95
-        assert result["person"] == "Christian-Mustermann"
+        assert result["person"] == "Max-Mustermann"
 
     @patch("claude_namer.anthropic.Anthropic")
     def test_classify_invalid_json_response(

@@ -3,6 +3,8 @@
 BROTHER_BUTTON_SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 BROTHER_BUTTON_ENV_FILE="${BROTHER_BUTTON_SCRIPT_DIR}/scanservjs.env"
 BROTHER_BUTTON_LOG_FILE="/tmp/scanservjs-brother-button.log"
+BROTHER_ADF_SOURCE_CACHE="${BROTHER_ADF_SOURCE_CACHE:-/tmp/scanservjs-brother-adf-source}"
+BROTHER_MERGE_PAGES="${BROTHER_MERGE_PAGES:-/opt/scanservjs-paperless/merge-pages.sh}"
 
 button_log() {
   local level="$1"
@@ -164,35 +166,55 @@ append_scan_args() {
 
 append_skey_args() {
   local profile="$1"
-  local -n args_ref="$2"
+  local -n skey_args_ref="$2"
 
   load_button_profile_config "${profile}"
 
   if [[ -n "${resolution:-}" ]]; then
-    args_ref+=("--resolution" "${resolution}")
+    skey_args_ref+=("--resolution" "${resolution}")
   else
-    args_ref+=("--resolution" "${BROTHER_BUTTON_DEFAULT_RESOLUTION:-300}")
+    skey_args_ref+=("--resolution" "${BROTHER_BUTTON_DEFAULT_RESOLUTION:-300}")
   fi
 
   if [[ -n "${source:-}" ]]; then
-    args_ref+=("--source" "${source}")
+    skey_args_ref+=("--source" "${source}")
   else
-    args_ref+=("--source" "${BROTHER_SCAN_SOURCE:-FB}")
+    skey_args_ref+=("--source" "${BROTHER_SCAN_SOURCE:-FB}")
   fi
 
   if [[ -n "${size:-}" ]]; then
-    args_ref+=("--size" "${size}")
+    skey_args_ref+=("--size" "${size}")
   else
-    args_ref+=("--size" "A4")
+    skey_args_ref+=("--size" "A4")
   fi
 
   if [[ "${duplex:-OFF}" == "ON" ]]; then
-    args_ref+=("--duplex")
+    skey_args_ref+=("--duplex")
   fi
 }
 
 paperless_target_enabled() {
   [[ "${COPY_SCANS_TO:-}" == /share/paperless* ]]
+}
+
+# Dateitypen, die Paperless im consume-Ordner annimmt. ZIP gehoert nicht dazu.
+target_accepts_file() {
+  local ext="${1##*.}"
+  ext="$(printf '%s' "$ext" | tr '[:upper:]' '[:lower:]')"
+  case "$ext" in
+    pdf|tif|tiff|jpg|jpeg|png|gif|webp|txt)
+      return 0
+      ;;
+  esac
+  return 1
+}
+
+tiff_page_count() {
+  local count=""
+  if command -v identify >/dev/null 2>&1; then
+    count="$(identify -ping -format '%n\n' "$1" 2>/dev/null | head -n 1 || true)"
+  fi
+  printf '%s\n' "${count:-1}"
 }
 
 copy_to_target_enabled_for_profile() {
@@ -334,6 +356,18 @@ prepare_paperless_copy_source() {
     return 1
   fi
 
+  # Mehrseitige TIF -> ein PDF (convert wuerde sonst name-0.jpg, name-1.jpg ...
+  # erzeugen und nur Muell hinterlassen).
+  if [[ "$(tiff_page_count "${output_file}")" -gt 1 ]]; then
+    if converted_file="$("${BROTHER_MERGE_PAGES}" "${output_file%.*}.paperless" "${output_file}" 2>>"${BROTHER_BUTTON_LOG_FILE}")" && [[ -s "${converted_file}" ]]; then
+      button_log "info" "paperless compatibility conversion created ${converted_file}"
+      printf '%s\n' "${converted_file}"
+      return 0
+    fi
+    button_log "warn" "paperless multipage conversion failed for ${output_file}, copying TIF"
+    return 1
+  fi
+
   converted_file="${output_file%.*}.jpg"
   if convert "${output_file}" -strip -quality 92 "${converted_file}" >/tmp/scanservjs-brother-convert.log 2>&1 && [[ -s "${converted_file}" ]]; then
     button_log "info" "paperless compatibility conversion created ${converted_file}"
@@ -365,10 +399,17 @@ copy_scan_output() {
       fi
 
       mkdir -p "${COPY_SCANS_TO}" 2>/dev/null || true
-      if cp -f "${copy_file}" "${COPY_SCANS_TO}/"; then
-        button_log "info" "copied output to ${COPY_SCANS_TO}/$(basename "${copy_file}")"
+      local copy_name copy_tmp
+      copy_name="$(basename "${copy_file}")"
+      copy_name="${copy_name/.paperless./.}"
+      copy_tmp="${COPY_SCANS_TO}/.${copy_name}.part"
+      if ! target_accepts_file "${copy_file}"; then
+        button_log "warn" "copy skipped: target does not accept file type: ${copy_file}"
+      elif cp -f "${copy_file}" "${copy_tmp}" && mv -f "${copy_tmp}" "${COPY_SCANS_TO}/${copy_name}"; then
+        button_log "info" "copied output to ${COPY_SCANS_TO}/${copy_name}"
         copied_to_target="true"
       else
+        rm -f "${copy_tmp}"
         button_log "error" "copy failed target=${COPY_SCANS_TO} file=${copy_file}"
       fi
 
@@ -381,9 +422,9 @@ copy_scan_output() {
   fi
 
   # --- Optional: zusaetzlich in die Datenfresser-Inbox kopieren ---
-  # Nur wenn datenfresser_enabled gesetzt ist (Standard: true).
+  # Nur wenn datenfresser_enabled gesetzt ist (Standard: false).
   local datenfresser_inbox="${DATENFRESSER_INBOX:-/share/datenfresser/inbox}"
-  if [[ "${DATENFRESSER_ENABLED:-true}" == "true" \
+  if [[ "${DATENFRESSER_ENABLED:-false}" == "true" \
         && -n "${datenfresser_inbox}" && "${datenfresser_inbox}" != "null" \
         && "${datenfresser_inbox}" != "${COPY_SCANS_TO:-}" ]]; then
     mkdir -p "${datenfresser_inbox}" 2>/dev/null || true
@@ -401,8 +442,19 @@ copy_scan_output() {
 detect_adf_source() {
   # Ermittelt den korrekten ADF-Source-Namen fuer den Scanner.
   # Brother brscan4 nutzt oft andere Namen als Standard-SANE.
+  # Der Name aendert sich nicht: einmal je Addon-Start abfragen und merken
+  # (Zeile 1 Geraet, Zeile 2 Name), statt vor jedem Tastenscan "scanimage -A".
   local device="$1"
   local options_output source_name
+  local -a cached=()
+
+  if [[ -s "${BROTHER_ADF_SOURCE_CACHE}" ]]; then
+    mapfile -t cached <"${BROTHER_ADF_SOURCE_CACHE}"
+    if [[ "${cached[0]:-}" == "${device}" && -n "${cached[1]:-}" ]]; then
+      printf '%s\n' "${cached[1]}"
+      return 0
+    fi
+  fi
 
   options_output="$(scanimage -A -d "${device}" 2>/dev/null || true)"
 
@@ -414,6 +466,7 @@ detect_adf_source() {
     "ADF Duplex" \
   ; do
     if grep -qF "${source_name}" <<<"${options_output}"; then
+      printf '%s\n%s\n' "${device}" "${source_name}" >"${BROTHER_ADF_SOURCE_CACHE}" 2>/dev/null || true
       printf '%s\n' "${source_name}"
       return 0
     fi
@@ -428,7 +481,9 @@ scan_multipage() {
   # Gibt den Pfad zur fertigen Output-Datei auf stdout aus.
   #
   # ADF: scanimage --batch, scannt bis ADF leer (Exit-Code 7 = normal).
-  # Fallback bei ADF-Fehler: Einzelseite vom Flachbett.
+  # ADF-Fehler mitten im Stapel (Papierstau, Deckel offen): schon gescannte
+  # Seiten bleiben erhalten, die Datei heisst dann "..._unvollstaendig".
+  # ADF-Fehler ohne eine einzige Seite: Einzelseite vom Flachbett.
   local device="$1"
   local output_file="$2"
   local resolution="${BROTHER_BUTTON_DEFAULT_RESOLUTION:-300}"
@@ -452,22 +507,27 @@ scan_multipage() {
       --resolution="${resolution}" \
       --batch="${tmpdir}/page_%04d.tif" 2>>"${BROTHER_BUTTON_LOG_FILE}" || exit_code=$?
 
+    local -a pages=()
+    shopt -s nullglob
+    pages=("${tmpdir}"/page_*.tif)
+    shopt -u nullglob
+
     # Exit-Code 7 = "no more pages" (ADF leer) = OK
     if [[ "${exit_code}" -ne 0 && "${exit_code}" -ne 7 ]]; then
-      button_log "warn" "ADF scan failed exit=${exit_code}, falling back to single flatbed page"
-    else
-      # ADF hat funktioniert — Seiten zaehlen
-      local -a pages=()
-      shopt -s nullglob
-      pages=("${tmpdir}"/page_*.tif)
-      shopt -u nullglob
-
+      rm -f "${BROTHER_ADF_SOURCE_CACHE}"
       if [[ "${#pages[@]}" -gt 0 ]]; then
-        _merge_pages "${tmpdir}" "${output_file}" "${#pages[@]}"
-        return $?
+        button_log "error" "ADF stopped after ${#pages[@]} pages exit=${exit_code}, keeping them as incomplete scan"
+        output_file="${output_file%.*}_unvollstaendig.${output_file##*.}"
+      else
+        button_log "warn" "ADF scan failed exit=${exit_code}, falling back to single flatbed page"
       fi
-      button_log "warn" "ADF produced 0 pages, falling back to single flatbed page"
     fi
+
+    if [[ "${#pages[@]}" -gt 0 ]]; then
+      _merge_pages "${tmpdir}" "${output_file}"
+      return $?
+    fi
+    button_log "warn" "ADF produced 0 pages, falling back to single flatbed page"
   else
     button_log "info" "no ADF detected, falling back to single flatbed page"
   fi
@@ -484,8 +544,7 @@ _merge_pages() {
   # Fasst gescannte Seiten zu einer Datei zusammen.
   local tmpdir="$1"
   local output_file="$2"
-  local page_count="$3"
-
+  local page_count
   local -a pages=()
   shopt -s nullglob
   pages=("${tmpdir}"/page_*.tif)
@@ -507,25 +566,22 @@ _merge_pages() {
     return 0
   fi
 
-  # Mehrere Seiten — zu PDF zusammenfassen
-  local pdf_output="${output_file%.*}.pdf"
-  if command -v convert >/dev/null 2>&1; then
-    if convert "${pages[@]}" -strip -compress jpeg -quality 90 "${pdf_output}" \
-       >>"${BROTHER_BUTTON_LOG_FILE}" 2>&1 && [[ -s "${pdf_output}" ]]; then
-      button_log "info" "merged ${page_count} pages into ${pdf_output}"
-      rm -rf "${tmpdir}"
-      printf '%s\n' "${pdf_output}"
-      return 0
-    fi
-    button_log "warn" "convert merge failed, using first page only"
-  else
-    button_log "warn" "convert not found, using first page only"
+  # Mehrere Seiten -> ein PDF (sonst mehrseitige TIF). Nie nur die erste
+  # Seite behalten: schlaegt alles fehl, bleiben alle Seiten im Ausgabeordner.
+  local merged=""
+  if merged="$("${BROTHER_MERGE_PAGES}" "${output_file%.*}" "${pages[@]}" 2>>"${BROTHER_BUTTON_LOG_FILE}")" && [[ -s "${merged}" ]]; then
+    button_log "info" "merged ${page_count} pages into ${merged}"
+    rm -rf "${tmpdir}"
+    printf '%s\n' "${merged}"
+    return 0
   fi
 
-  mv "${pages[0]}" "${output_file%.*}.tif"
+  local keep_dir="${output_file%.*}_pages"
+  mkdir -p "${keep_dir}"
+  mv -f "${pages[@]}" "${keep_dir}/"
   rm -rf "${tmpdir}"
-  printf '%s\n' "${output_file%.*}.tif"
-  return 0
+  button_log "error" "merge of ${page_count} pages failed, pages kept in ${keep_dir} (not copied)"
+  return 1
 }
 
 scan_via_profile() {

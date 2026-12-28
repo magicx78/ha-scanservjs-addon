@@ -3,7 +3,6 @@ TEST-04: Duplikat-Erkennung – gleiche MD5 zweimal → Tag [Duplikat], kein dop
 """
 
 import sys
-import tempfile
 from pathlib import Path
 from unittest.mock import MagicMock
 

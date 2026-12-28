@@ -9,7 +9,7 @@
 
 <p align="center">
   <a href="https://github.com/magicx78/ha-scanservjs-addon/releases/latest"><img src="https://img.shields.io/github/v/release/magicx78/ha-scanservjs-addon?label=RELEASE&amp;color=aaff00&amp;labelColor=060412" alt="Aktueller Release"></a>
-  <a href="scanservjs/config.yaml"><img src="https://img.shields.io/badge/ADD--ON-1.10.0-aaff00?labelColor=060412" alt="Add-on-Version 1.10.0"></a>
+  <a href="scanservjs/config.yaml"><img src="https://img.shields.io/badge/ADD--ON-1.11.0-aaff00?labelColor=060412" alt="Add-on-Version 1.11.0"></a>
   <a href="https://github.com/magicx78/ha-scanservjs-addon/actions/workflows/build.yml"><img src="https://img.shields.io/github/actions/workflow/status/magicx78/ha-scanservjs-addon/build.yml?branch=main&amp;label=BUILD&amp;labelColor=060412&amp;color=00ffaa" alt="Build"></a>
   <a href="https://github.com/magicx78/ha-scanservjs-addon/issues"><img src="https://img.shields.io/badge/COMMUNITY-WELCOME-ff0088?labelColor=060412" alt="Community willkommen"></a>
 </p>
@@ -30,7 +30,7 @@
 
 ## `01 /` Auf einen Blick
 
-Dieses Repository ist ein **Home-Assistant-Add-on-Repository**. Das Haupt-Add-on **scanservjs Scan Server** (Version 1.10.0) bringt [scanservjs](https://github.com/sbs20/scanservjs) für SANE-kompatible Scanner nach Home Assistant, mit Ingress-Zugriff, reproduzierbarem Docker-Build und optionaler Brother-Unterstützung.
+Dieses Repository ist ein **Home-Assistant-Add-on-Repository**. Das Haupt-Add-on **scanservjs Scan Server** (Version 1.11.0) bringt [scanservjs](https://github.com/sbs20/scanservjs) für SANE-kompatible Scanner nach Home Assistant, mit Ingress-Zugriff, reproduzierbarem Docker-Build und optionaler Brother-Unterstützung.
 
 | | Was dich erwartet |
 | :--- | :--- |
@@ -102,9 +102,9 @@ Mit `ha_integration` (Standard an) meldet das Add-on jeden Scan und jedes Fax al
 
 | Add-on | Version | Wofür |
 | :--- | :--- | :--- |
-| **scanservjs Scan Server** (`scanservjs`) | 1.10.0 | Das Haupt-Add-on, ohne KI. |
-| **scanservjs + KI (Paperless-AI)** (`scanservjs_ai`) | 2.7.2 | Scanner-Web-UI mit automatischer Klassifikation per Claude (Titel, Tags, Korrespondenten für Paperless-ngx). Eigener Stand, ohne die Fax-, Design- und Verlaufsfunktionen von 1.5.0 bis 1.9.0. |
-| **scanservjs RAG Dokumentensuche** (`scanservjs-rag`) | 1.0.25 | Lokale KI-Dokumentensuche mit Ollama und ChromaDB. |
+| **scanservjs Scan Server** (`scanservjs`) | 1.11.0 | Das Haupt-Add-on, ohne KI. |
+| **scanservjs + KI (Paperless-AI)** (`scanservjs_ai`) | 2.7.3 | Scanner-Web-UI mit automatischer Klassifikation per Claude (Titel, Tags, Korrespondenten für Paperless-ngx). Eigener Stand, ohne die Fax-, Design- und Verlaufsfunktionen von 1.5.0 bis 1.9.0. |
+| **scanservjs RAG Dokumentensuche** (`scanservjs-rag`) | 1.0.26 | Lokale KI-Dokumentensuche mit Ollama und ChromaDB. |
 | **Paperless-AI** (Ordner `paperless-ai/`) | – | Kein Add-on, sondern ein Post-Consumption-Script für Paperless-ngx; siehe [`paperless-ai/README.md`](paperless-ai/README.md). |
 
 ## `03 /` Installation
@@ -170,7 +170,7 @@ Der Assistent soll jede Änderung vorher zeigen; Treiber-Lizenz (EULA), Passwör
 ## `04 /` Projektstand
 
 > [!NOTE]
-> **Aktiv in Entwicklung.** Das Haupt-Add-on steht bei Version 1.10.0, die Repository-Releases bei v2.7.0 (siehe [Änderungsprotokoll](CHANGELOG.md)).
+> **Aktiv in Entwicklung.** Das Haupt-Add-on steht bei Version 1.11.0, die Repository-Releases bei v2.7.0 (siehe [Änderungsprotokoll](CHANGELOG.md)).
 
 **Bereits umgesetzt:** Scan-Weboberfläche, Paperless-Weiterleitung ohne ZIP, Einzelblatt-Stapel, Brother-Gerätetasten, Fax senden, Fax empfangen, Fax als Netzwerkdrucker, der Drucker „HA-Scan“ (Drucken als Scan), das Design „IoT OWL“, Schnellscan mit Voreinstellungen, Scanvorschau an/aus, Verlauf für Scans und Faxe sowie Ereignisse und Sensoren in Home Assistant.
 
