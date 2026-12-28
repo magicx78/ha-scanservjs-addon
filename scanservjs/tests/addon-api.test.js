@@ -4,6 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
 const http = require('http');
+const { execFile } = require('child_process');
 const os = require('os');
 const path = require('path');
 
@@ -146,5 +147,33 @@ test('Offener Stapel sperrt den Scan per Voreinstellung (409)', async () => {
   assert.equal(done.body.file.name, 'x.pdf');
   const ok = await call('POST /addon-api/presets/:id/scan', { params: { id } });
   assert.equal(ok.code, 200);
+  fake.close();
+});
+
+test('HA-Sensor nach einem Neustart: letzter Scan und Zaehler von heute aus dem Verlauf', async () => {
+  calls.length = 0;
+  const now = new Date().toISOString();
+  const code = `require(${JSON.stringify(path.join(__dirname, '..', 'web', 'ha-bridge.js'))}).start([
+    { time: '2020-01-01T10:00:00Z', file: 'alt.pdf', size: 1024 },
+    { time: '${now}', file: 'a.pdf', size: 1024 }, { time: '${now}', file: 'b.pdf', size: 2048 }]);`;
+  await new Promise((resolve, reject) => {
+    execFile(process.execPath, ['-e', code], error => (error ? reject(error) : resolve()));
+  });
+  const sensor = calls.find(c => c.path === '/states/sensor.scanservjs_letzter_scan');
+  assert.equal(sensor.body.attributes.datei, 'b.pdf');
+  assert.equal(sensor.body.attributes.scans_heute, 2);
+});
+
+test('Scan-Anfrage: Fehlermeldung von scanservjs kommt als 502 an', async () => {
+  const fake = http.createServer((req, res) => { req.resume(); res.statusCode = 500; res.end(JSON.stringify({ message: 'Scanner belegt' })); });
+  await new Promise(resolve => fake.listen(0, '127.0.0.1', resolve));
+  const routes = {};
+  const add = (p, ...h) => { routes[p] = h.pop(); };
+  api.register({ get() {}, put() {}, post: add }, { json: () => null }, { outputDir: () => tmp, port: () => fake.address().port });
+  const answer = await new Promise(resolve => {
+    const res = { status(code) { this.code = code; return this; }, json(body) { resolve({ code: this.code, body }); } };
+    routes['/addon-api/scan']({ body: { request, index: 1 } }, res);
+  });
+  assert.deepEqual(answer, { code: 502, body: { error: 'Scanner belegt' } });
   fake.close();
 });

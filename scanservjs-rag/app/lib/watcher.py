@@ -22,6 +22,34 @@ from lib.vector_db import VectorDB
 logger = logging.getLogger("watcher")
 
 
+def index_document(
+    file_path: Path,
+    db: VectorDB,
+    embedder: OllamaEmbedder,
+    chunker: DocumentChunker,
+    source_label: str,
+) -> int | None:
+    """Indexiert eine Datei. None = schon indexiert, 0 = kein Text gefunden.
+
+    Fehlt ein Embedding (Ollama nicht erreichbar), wird nichts gespeichert. Sonst
+    gaelte das Dokument per MD5 als indexiert und bliebe fuer immer unvollstaendig.
+    """
+    if db.is_indexed(calculate_md5(file_path)):
+        return None
+
+    chunks = chunker.chunk_file(file_path)
+    embeddings = []
+    for chunk in chunks:
+        chunk["source_label"] = source_label
+        chunk["source"] = str(file_path)
+        embedding = embedder.embed(chunk["text"])
+        if not embedding:
+            raise RuntimeError("Embedding fehlgeschlagen, Dokument wird nicht indexiert")
+        embeddings.append(embedding)
+
+    return db.add_document(file_path.name, chunks, embeddings) if chunks else 0
+
+
 class _DocumentHandler(FileSystemEventHandler):
     def __init__(
         self,
@@ -73,25 +101,15 @@ class _DocumentHandler(FileSystemEventHandler):
                 logger.warning(f"Datei-Timeout: {path}")
                 return
 
-            md5 = calculate_md5(file_path)
-            if self._db.is_indexed(md5):
+            logger.info(f"[{self._source_label}] Indexiere: {file_path.name}")
+            added = index_document(file_path, self._db, self._embedder, self._chunker, self._source_label)
+            if added is None:
                 logger.info(f"Bereits indexiert (MD5): {file_path.name}")
                 return
-
-            logger.info(f"[{self._source_label}] Indexiere: {file_path.name}")
-
-            chunks = self._chunker.chunk_file(file_path)
-            if not chunks:
+            if not added:
                 logger.warning(f"Keine Chunks extrahiert: {file_path.name}")
                 return
 
-            # Quelle in Metadaten speichern
-            for c in chunks:
-                c["source_label"] = self._source_label
-                c["source"] = str(file_path)
-
-            embeddings = [self._embedder.embed(c["text"]) for c in chunks]
-            added = self._db.add_document(file_path.name, chunks, embeddings)
             logger.info(f"[{self._source_label}] Indexiert: {file_path.name} — {added} Chunks")
 
             if self._on_indexed:
@@ -186,20 +204,10 @@ class FolderWatcher:
         for file_path in sorted(glob):
             if file_path.is_file() and DocumentChunker.is_supported(file_path):
                 try:
-                    md5 = calculate_md5(file_path)
-                    if self._db.is_indexed(md5):
+                    added = index_document(file_path, self._db, self._embedder, self._chunker, self._source_label)
+                    if not added:
                         continue
 
-                    chunks = self._chunker.chunk_file(file_path)
-                    if not chunks:
-                        continue
-
-                    for c in chunks:
-                        c["source_label"] = self._source_label
-                        c["source"] = str(file_path)
-
-                    embeddings = [self._embedder.embed(c["text"]) for c in chunks]
-                    added = self._db.add_document(file_path.name, chunks, embeddings)
                     logger.info(f"[{self._source_label}] Erstlauf: {file_path.name} — {added} Chunks")
 
                     if self._on_indexed:
@@ -230,12 +238,7 @@ class MultiWatcher:
 
     def reindex(self) -> list:
         """Triggert index_existing() erneut auf allen Watchern (Background)."""
-        threads = []
-        for w in self._watchers:
-            t = threading.Thread(target=w.index_existing, daemon=True)
-            t.start()
-            threads.append(t)
-        return threads
+        return self.index_all_existing()
 
     def stop_all(self):
         for w in self._watchers:

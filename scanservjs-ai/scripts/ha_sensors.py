@@ -113,19 +113,15 @@ def post_sensor(
         return False
 
 
-KI_STATUS_FILE = Path("/usr/lib/scanservjs/client/dist/ki-status.json")
-KI_STATUS_FALLBACK = Path("/app/client/dist/ki-status.json")
+KI_STATUS_FILE = Path("/data/ki-status.json")
 
 
 def read_ki_status() -> dict:
     """Liest die KI-Status-Datei (letztes klassifiziertes Dokument)."""
-    for path in (KI_STATUS_FILE, KI_STATUS_FALLBACK):
-        try:
-            if path.exists():
-                return json.loads(path.read_text(encoding="utf-8"))
-        except (json.JSONDecodeError, OSError):
-            pass
-    return {}
+    try:
+        return json.loads(KI_STATUS_FILE.read_text(encoding="utf-8"))
+    except (json.JSONDecodeError, OSError):
+        return {}
 
 
 def update_sensors(session: requests.Session, ha_url: str, status: dict, logger: logging.Logger) -> None:

@@ -146,7 +146,7 @@ JJJJ-MM-TT_Kategorie_Beschreibung_[Tag1]...[Tag10]
 | Lohn / Lohnsteuer | `[Musterbank]` |
 | Kranken- / Sozialversicherung | `[Versicherung]` |
 | Rezepte | `[Rezepte]` |
-| Haus-Bauakten (Haus) | `[Haus][Musterdorf]` |
+| Haus-Bauakten | `[Haus]` und der Ort |
 
 ---
 

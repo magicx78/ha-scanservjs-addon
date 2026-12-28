@@ -3,6 +3,7 @@
 BROTHER_BUTTON_SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 BROTHER_BUTTON_ENV_FILE="${BROTHER_BUTTON_SCRIPT_DIR}/scanservjs.env"
 BROTHER_BUTTON_LOG_FILE="/tmp/scanservjs-brother-button.log"
+BROTHER_ADF_SOURCE_CACHE="${BROTHER_ADF_SOURCE_CACHE:-/tmp/scanservjs-brother-adf-source}"
 BROTHER_MERGE_PAGES="${BROTHER_MERGE_PAGES:-/opt/scanservjs-paperless/merge-pages.sh}"
 
 button_log() {
@@ -441,8 +442,19 @@ copy_scan_output() {
 detect_adf_source() {
   # Ermittelt den korrekten ADF-Source-Namen fuer den Scanner.
   # Brother brscan4 nutzt oft andere Namen als Standard-SANE.
+  # Der Name aendert sich nicht: einmal je Addon-Start abfragen und merken
+  # (Zeile 1 Geraet, Zeile 2 Name), statt vor jedem Tastenscan "scanimage -A".
   local device="$1"
   local options_output source_name
+  local -a cached=()
+
+  if [[ -s "${BROTHER_ADF_SOURCE_CACHE}" ]]; then
+    mapfile -t cached <"${BROTHER_ADF_SOURCE_CACHE}"
+    if [[ "${cached[0]:-}" == "${device}" && -n "${cached[1]:-}" ]]; then
+      printf '%s\n' "${cached[1]}"
+      return 0
+    fi
+  fi
 
   options_output="$(scanimage -A -d "${device}" 2>/dev/null || true)"
 
@@ -454,6 +466,7 @@ detect_adf_source() {
     "ADF Duplex" \
   ; do
     if grep -qF "${source_name}" <<<"${options_output}"; then
+      printf '%s\n%s\n' "${device}" "${source_name}" >"${BROTHER_ADF_SOURCE_CACHE}" 2>/dev/null || true
       printf '%s\n' "${source_name}"
       return 0
     fi
@@ -468,7 +481,9 @@ scan_multipage() {
   # Gibt den Pfad zur fertigen Output-Datei auf stdout aus.
   #
   # ADF: scanimage --batch, scannt bis ADF leer (Exit-Code 7 = normal).
-  # Fallback bei ADF-Fehler: Einzelseite vom Flachbett.
+  # ADF-Fehler mitten im Stapel (Papierstau, Deckel offen): schon gescannte
+  # Seiten bleiben erhalten, die Datei heisst dann "..._unvollstaendig".
+  # ADF-Fehler ohne eine einzige Seite: Einzelseite vom Flachbett.
   local device="$1"
   local output_file="$2"
   local resolution="${BROTHER_BUTTON_DEFAULT_RESOLUTION:-300}"
@@ -492,22 +507,27 @@ scan_multipage() {
       --resolution="${resolution}" \
       --batch="${tmpdir}/page_%04d.tif" 2>>"${BROTHER_BUTTON_LOG_FILE}" || exit_code=$?
 
+    local -a pages=()
+    shopt -s nullglob
+    pages=("${tmpdir}"/page_*.tif)
+    shopt -u nullglob
+
     # Exit-Code 7 = "no more pages" (ADF leer) = OK
     if [[ "${exit_code}" -ne 0 && "${exit_code}" -ne 7 ]]; then
-      button_log "warn" "ADF scan failed exit=${exit_code}, falling back to single flatbed page"
-    else
-      # ADF hat funktioniert — Seiten zaehlen
-      local -a pages=()
-      shopt -s nullglob
-      pages=("${tmpdir}"/page_*.tif)
-      shopt -u nullglob
-
+      rm -f "${BROTHER_ADF_SOURCE_CACHE}"
       if [[ "${#pages[@]}" -gt 0 ]]; then
-        _merge_pages "${tmpdir}" "${output_file}" "${#pages[@]}"
-        return $?
+        button_log "error" "ADF stopped after ${#pages[@]} pages exit=${exit_code}, keeping them as incomplete scan"
+        output_file="${output_file%.*}_unvollstaendig.${output_file##*.}"
+      else
+        button_log "warn" "ADF scan failed exit=${exit_code}, falling back to single flatbed page"
       fi
-      button_log "warn" "ADF produced 0 pages, falling back to single flatbed page"
     fi
+
+    if [[ "${#pages[@]}" -gt 0 ]]; then
+      _merge_pages "${tmpdir}" "${output_file}"
+      return $?
+    fi
+    button_log "warn" "ADF produced 0 pages, falling back to single flatbed page"
   else
     button_log "info" "no ADF detected, falling back to single flatbed page"
   fi
@@ -524,8 +544,7 @@ _merge_pages() {
   # Fasst gescannte Seiten zu einer Datei zusammen.
   local tmpdir="$1"
   local output_file="$2"
-  local page_count="$3"
-
+  local page_count
   local -a pages=()
   shopt -s nullglob
   pages=("${tmpdir}"/page_*.tif)

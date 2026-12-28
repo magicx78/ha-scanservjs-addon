@@ -37,6 +37,8 @@ def _split_text(text: str, chunk_size: int = CHUNK_SIZE, overlap: int = CHUNK_OV
         chunk = text[start:end]
         if chunk.strip():
             chunks.append(chunk.strip())
+        if end >= len(text):
+            break  # der Rest waere nur noch Ueberlappung des letzten Chunks
         start += chunk_size - overlap
 
     return chunks

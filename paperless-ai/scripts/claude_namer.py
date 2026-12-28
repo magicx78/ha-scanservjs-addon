@@ -31,16 +31,14 @@ SYSTEM_PROMPT_TAGS = """\
 Du extrahierst Tags, Personen und Firmen aus einem deutschen Haushaltsdokument.
 
 ## Bekannte Stammdaten
-Personen : Mustermann (Max, Erika)
-Orte     : Musterstadt, Musterdorf
-Firmen   : Musterfirma, Musterkasse, Musterbank, Musterinkasso, Amazon,
-           Finanzamt Musterstadt, Klinikum Musterstadt, Hausarzt Muster
+Personen, Orte und eigene Firmen hier ergaenzen (nicht im oeffentlichen Repository).
+Firmen   : Amazon, Musterkasse, Musterbank, Musterinkasso
 
 ## Pflicht-Tags je Dokumenttyp
 - Lohn / Lohnsteuer             -> Tags MUSS [Musterbank] enthalten
 - Kranken- / Sozialversicherung -> Tags MUSS [Versicherung] enthalten
 - Rezepte                       -> Tags MUSS [Rezepte] enthalten
-- Haus-Bauakten (Haus)      -> Tags MUSS [Haus] UND [Musterdorf] enthalten
+- Haus-Bauakten                 -> Tags MUSS [Haus] UND den Ort enthalten
 
 ## Regeln
 - Keine Umlaute: ae oe ue ss

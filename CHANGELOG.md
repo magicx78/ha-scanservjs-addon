@@ -12,6 +12,42 @@
 ### Changed
 - Dokumentation: Haupt-README auf Deutsch neu gestaltet (Banner `docs/images/readme-banner.svg`, Badge-Zeile, Abschnitte 01 bis 06) und an den Stand von scanservjs 1.8.0 angeglichen. Die ausfuehrliche Optionsreferenz steht neu in `scanservjs/DOCS.md`. Kein Code, keine Konfiguration und keine Version geaendert.
 
+## [scanservjs 1.11.0 / scanservjs-ai 2.7.3 / scanservjs-rag 1.0.26] - 2026-12-28
+
+### Fixed (scanservjs)
+- `brother_copy_file_to_target`, `brother_copy_email_to_target` und `brother_register_scanner` liessen sich nicht abschalten: ein gesetztes `false` wurde wie `true` behandelt.
+- Tastenscan mit Vorlageneinzug: Bricht der Einzug mitten im Stapel ab (Papierstau, Deckel offen), bleiben die schon gescannten Seiten erhalten. Die Datei heisst `button_..._unvollstaendig.pdf`. Bisher wurden die Seiten geloescht und stattdessen das Flachbett gescannt.
+- Schnellscan und Scan per Voreinstellung brachen nach 5 Minuten mit einem Fehler ab, obwohl 15 Minuten vorgesehen sind (grosse Stapel, OCR).
+- Sensor `sensor.scanservjs_letzter_scan`: `scans_heute` zaehlt nach einem Neustart weiter statt wieder bei 1.
+
+### Security (scanservjs)
+- Ghostscript zaehlt die Seiten eines Fax-PDFs jetzt in der Sandbox (`-dSAFER`) und darf nur diese eine Datei lesen. Vorher lief Ghostscript dabei ohne Schutz (`-dNOSAFER`), auch fuer PDFs aus dem LAN (Upload, Drucker HA-Fax).
+
+### Changed (scanservjs)
+- Schnellerer Start: Ist die Geraeteliste schon gespeichert, laeuft die Probeabfrage des Scanners im Hintergrund. Ein ausgeschalteter Scanner haelt die Oberflaeche nicht mehr auf (bisher bis zu 26 s). Die Ersatzsuche nach der Geraete-ID endet beim ersten Treffer, die doppelte Abfrage danach entfaellt.
+- Schnellerer Tastenscan: Der Name des Vorlageneinzugs wird einmal je Start abgefragt, nicht mehr vor jedem Scan.
+- `run.sh` liest alle Optionen mit einem `jq`-Aufruf statt mit rund 60. `opt <name> <standard>` ersetzt die einzelnen jq-Ausdruecke.
+- `@llamaindex/liteparse` ist auf 2.26.0 festgelegt. BOM am Anfang von `config.yaml` entfernt.
+
+### Fixed (scanservjs-ai)
+- `upload_enabled`, `datenfresser_enabled`, `cache_enabled` und die `brother_*`-Schalter liessen sich nicht abschalten.
+- Ollama-Betrieb: `auto_consume.py` verlangte immer einen Anthropic-Schluessel und brach ab.
+- Gescheiterte KI-Klassifikation wurde als Erfolg gemeldet und mit `KI-Verarbeitet` markiert. Jetzt bekommt das Dokument `Pruefen`; halbe Ergebnisse werden nicht mehr zwischengespeichert.
+- Der Datenfresser las seine Konfiguration am falschen Ort und lief deshalb immer ohne KI und mit Standardpfaden. Die vorbereitete Klassifikation enthaelt jetzt auch die Beschreibung (Titel endeten sonst auf „Unbekannt“).
+- KI-Status fuer die HA-Sensoren liegt einheitlich in `/data/ki-status.json`; Zeitstempel sind UTC.
+- PDF-Formate von scanservjs scheiterten an der ImageMagick-Regel `@*`; mehrseitige Tastenscans fielen bei Fehlern auf die erste Seite zurueck. Beides wie im Haupt-Addon geloest (`common.sh` und `merge-pages.sh` sind jetzt identisch, ein Test prueft das).
+
+### Changed (scanservjs-ai)
+- Eingebaute KI-Prompts, Beispiele und Tests enthalten nur noch Platzhalter statt persoenlicher Namen und Orte. Eigene Personen, Orte und Firmen gehoeren in `custom_tags_rules`. Schon vorhandene Prompt-Dateien bleiben unveraendert.
+- Datenfresser wartet einmal je Durchlauf statt 2 s je Datei. Brother-Pakete kommen aus dem Cache unter `/data/brother-cache`, `apt-get update` laeuft nur noch bei Bedarf.
+
+### Fixed (scanservjs-rag)
+- War Ollama beim Indexieren nicht erreichbar, blieb ein Dokument dauerhaft unvollstaendig im Index. Es wird jetzt erst vollstaendig gespeichert und sonst beim naechsten Lauf wiederholt.
+- Ueberfluessiger letzter Textabschnitt, der nur aus Ueberlappung bestand, entfaellt (weniger Embeddings).
+
+### Tests
+- `scanservjs/tests/shell.test.js` (Optionen, Geraetesuche, Vorlageneinzug), Tests fuer Datenfresser, `auto_consume.py` und RAG-Indexierung. Die Tests des KI-Addons laufen jetzt in der CI.
+
 ## [scanservjs 1.10.0] - 2026-12-07
 
 ### Added

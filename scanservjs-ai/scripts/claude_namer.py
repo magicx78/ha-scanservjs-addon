@@ -53,17 +53,14 @@ SYSTEM_PROMPT_TAGS = """\
 Du extrahierst Tags, Personen und Firmen aus einem deutschen Haushaltsdokument.
 
 ## Bekannte Stammdaten
-Personen : Mustermann (Max, Erika)
-Orte     : Musterstadt, Musterdorf
-Firmen   : Musterfirma, Musterkasse, Musterbank, Musterinkasso, Amazon,
-           Finanzamt Musterstadt, Klinikum Musterstadt, Hausarzt Muster,
-           Telekom, Vodafone, E.ON, Stadtwerke Musterstadt, ADAC
+Personen, Orte und eigene Firmen: siehe "Zusaetzliche Regeln" (Option custom_tags_rules), falls vorhanden
+Firmen   : Amazon, Musterkasse, Musterbank, Musterinkasso, Telekom, Vodafone, E.ON, ADAC
 
 ## Pflicht-Tags je Dokumenttyp
 - Lohn / Lohnsteuer             -> Tags MUSS [Musterbank] enthalten
 - Kranken- / Sozialversicherung -> Tags MUSS [Versicherung] enthalten
 - Rezepte                       -> Tags MUSS [Rezepte] enthalten
-- Haus-Bauakten (Haus)      -> Tags MUSS [Haus] UND [Musterdorf] enthalten
+- Haus-Bauakten                 -> Tags MUSS [Haus] UND den Ort enthalten
 - Rechnungen / Mahnungen        -> Tags MUSS Firmenname enthalten
 - Steuer / Finanzamt            -> Tags MUSS [Steuer] UND Jahr enthalten
 - Versicherungen (nicht KK)     -> Tags MUSS [Versicherung] UND Versicherer enthalten
@@ -84,14 +81,14 @@ Firmen   : Musterfirma, Musterkasse, Musterbank, Musterinkasso, Amazon,
 Lohnabrechnung Musterfirma fuer Erika Mustermann, Januar 2024:
 {"tags":["Musterfirma","Mustermann","Lohn","2024","Musterbank"],"person":"Erika Mustermann","firma":"Musterfirma","konfidenz":0.95}
 
-Musterkasse Krankengeld-Bescheinigung fuer Christian Mustermann:
-{"tags":["Musterkasse","Mustermann","Versicherung","Krankengeld","2025"],"person":"Christian Mustermann","firma":"Musterkasse","konfidenz":0.90}
+Musterkasse Krankengeld-Bescheinigung fuer Max Mustermann:
+{"tags":["Musterkasse","Mustermann","Versicherung","Krankengeld","2025"],"person":"Max Mustermann","firma":"Musterkasse","konfidenz":0.90}
 
 Amazon Rechnung ueber USB-Kabel, 15.02.2025:
 {"tags":["Amazon","Rechnung","2025","Online-Kauf"],"person":null,"firma":"Amazon","konfidenz":0.92}
 
 Finanzamt Musterstadt Einkommensteuerbescheid 2023:
-{"tags":["Finanzamt-Musterstadt","Steuer","Einkommensteuer","2023","Mustermann"],"person":"Christian Mustermann","firma":"Finanzamt Musterstadt","konfidenz":0.95}
+{"tags":["Finanzamt-Musterstadt","Steuer","Einkommensteuer","2023","Mustermann"],"person":"Max Mustermann","firma":"Finanzamt Musterstadt","konfidenz":0.95}
 
 FALSCH (zu generisch): {"tags":["Scan","Dokument","Brief"],...}
 FALSCH (Rechnungsnr): {"tags":["INV-2024-00815"],...}
@@ -292,8 +289,14 @@ class ClaudeNamer:
 
         self._normalize(result)
 
-        # Cache speichern
-        if self.cache and input_hash:
+        # Nur eine Haelfte hat geklappt: als KI-Fehler kennzeichnen und nicht
+        # cachen, sonst bliebe das halbe Ergebnis 24 h stehen.
+        complete = bool(tags_result) and bool(filename_result)
+        if not complete:
+            result["konfidenz"] = 0.0
+            result["tags"] = [t for t in result["tags"] if t != "KI-Fehler"][:9] + ["KI-Fehler"]
+
+        if self.cache and input_hash and complete:
             self.cache.set(input_hash, result, ttl_seconds=self.cache_ttl)
 
         return result
@@ -387,8 +390,8 @@ class ClaudeNamer:
         result["tags"] = [str(t) for t in result["tags"] if t][:10]
 
         try:
-            result["konfidenz"] = float(result.get("konfidenz") or 0.5)
-        except (TypeError, ValueError):
+            result["konfidenz"] = float(result["konfidenz"])
+        except (KeyError, TypeError, ValueError):
             result["konfidenz"] = 0.5
 
         result.setdefault("datum", "0000-00-00")
