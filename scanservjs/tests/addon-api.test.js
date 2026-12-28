@@ -11,6 +11,7 @@ const path = require('path');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'addon-api-test-'));
 process.env.ADDON_DATA_DIR = tmp;
 process.env.FAX_DATA_DIR = path.join(tmp, 'fax');
+process.env.FAX_PREVIEW_DIR = path.join(tmp, 'media', '.scanservjs-fax');
 
 const calls = [];
 const ha = http.createServer((req, res) => {
@@ -111,6 +112,49 @@ test('Benachrichtigung abschaltbar (fax_receive_notify: false)', async () => {
   await bridge._faxEvent({ time: '2026-12-07T11:00:00Z', event: 'received', sender: 'X', pages: 1 }, false);
   assert.ok(!calls.some(c => c.path.includes('persistent_notification')));
   delete process.env.FAX_RX_NOTIFY;
+});
+
+test('Vorschaubild: Pfad im Ereignis, ohne Bild bei Fehler oder abgeschalteter Option, Aufraeumen', async () => {
+  const bin = path.join(tmp, 'bin');
+  const received = path.join(process.env.FAX_DATA_DIR, 'received');
+  fs.mkdirSync(bin, { recursive: true });
+  fs.mkdirSync(received, { recursive: true });
+  fs.writeFileSync(path.join(received, 'fax_empfangen_bild.pdf'), '%PDF-');
+  // Attrappe fuer Ghostscript: schreibt die Datei aus -sOutputFile
+  fs.writeFileSync(path.join(bin, 'gs'), '#!/bin/sh\nfor a in "$@"; do case "$a" in -sOutputFile=*) echo jpg > "${a#-sOutputFile=}";; esac; done\n', { mode: 0o755 });
+  const oldPath = process.env.PATH;
+  process.env.PATH = `${bin}:${oldPath}`;
+  const receive = async file => {
+    calls.length = 0;
+    await bridge._faxEvent({ time: '2026-12-07T12:00:00Z', event: 'received', sender: 'X', pages: 1, file }, false);
+    return calls.find(c => c.path === '/events/scanservjs_fax_received').body.image;
+  };
+  const dir = process.env.FAX_PREVIEW_DIR;
+  try {
+    const image = await receive('fax_empfangen_bild.pdf');
+    assert.match(image, /^\/media\/local\/\.scanservjs-fax\/[0-9a-f]{32}\.jpg$/);
+    assert.deepEqual(fs.readdirSync(dir), [path.basename(image)]);
+
+    assert.equal(await receive('fehlt.pdf'), '');
+    assert.equal(await receive('../fax-log.jsonl'), '');
+    fs.writeFileSync(path.join(bin, 'gs'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+    assert.equal(await receive('fax_empfangen_bild.pdf'), '');
+    assert.equal(fs.readdirSync(dir).length, 1);
+
+    await bridge._cleanPreviews();
+    assert.equal(fs.readdirSync(dir).length, 1);
+    const old = Date.now() / 1000 - 49 * 3600;
+    fs.utimesSync(path.join(dir, path.basename(image)), old, old);
+    fs.writeFileSync(path.join(dir, 'fremd.jpg'), 'x');
+    await bridge._cleanPreviews();
+    assert.deepEqual(fs.readdirSync(dir), ['fremd.jpg']);
+
+    process.env.FAX_RX_PREVIEW = 'false';
+    assert.equal(await receive('fax_empfangen_bild.pdf'), '');
+  } finally {
+    process.env.PATH = oldPath;
+    delete process.env.FAX_RX_PREVIEW;
+  }
 });
 
 test('Offener Stapel sperrt den Scan per Voreinstellung (409)', async () => {

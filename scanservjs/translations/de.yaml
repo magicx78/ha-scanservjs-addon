@@ -158,6 +158,9 @@ configuration:
   fax_receive_notify:
     name: Benachrichtigung bei Fax-Empfang
     description: "Zeigt in Home Assistant eine Benachrichtigung je empfangenem Fax (Absender, Seiten, Datei). Standard: an."
+  fax_receive_preview:
+    name: Vorschaubild bei Fax-Empfang
+    description: "Legt je empfangenem Fax ein Bild der ersten Seite fuer die Benachrichtigung aufs Handy an (Blueprint). Nur mit HA-Anmeldung abrufbar, wird nach 48 Stunden geloescht. Standard: an."
   ha_integration:
     name: Home-Assistant-Anbindung
     description: "Meldet Scans und Faxe als Ereignisse (scanservjs_scan_completed, scanservjs_fax_received, scanservjs_fax_sent, scanservjs_fax_failed) und Sensoren (sensor.scanservjs_*) an HA. Standard: an."

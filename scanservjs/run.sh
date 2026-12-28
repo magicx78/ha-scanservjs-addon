@@ -1299,9 +1299,10 @@ main() {
   SCAN_PRINTER_COPY_TO_TARGET="$(opt scan_printer_copy_to_target true)"
   export SCAN_PRINTER_FORMAT SCAN_PRINTER_MODE SCAN_PRINTER_RESOLUTION SCAN_PRINTER_COPY_TO_TARGET SCAN_PRINTER_DIR
   # Home-Assistant-Anbindung (Ereignisse/Sensoren) und Verlauf (Optionen ha_integration,
-  # fax_receive_notify, history_keep). FAX_RX_KEEP: aufbewahrte empfangene Faxe.
+  # fax_receive_notify, fax_receive_preview, history_keep). FAX_RX_KEEP: aufbewahrte empfangene Faxe.
   HA_INTEGRATION="$(opt ha_integration true)"
   FAX_RX_NOTIFY="$(opt fax_receive_notify true)"
+  FAX_RX_PREVIEW="$(opt fax_receive_preview true)"
   FAX_HISTORY_KEEP="$(opt history_keep 50)"
   if [[ ! "${FAX_HISTORY_KEEP}" =~ ^[0-9]+$ ]] || (( FAX_HISTORY_KEEP > 1000 )); then
     warn "history_keep '${FAX_HISTORY_KEEP}' ungueltig - verwende 50"
@@ -1309,7 +1310,7 @@ main() {
   fi
   # Empfangene Faxe: mindestens das letzte behalten (pcfax-rx.py loescht bei 0 alles).
   FAX_RX_KEEP=$(( FAX_HISTORY_KEEP > 0 ? FAX_HISTORY_KEEP : 1 ))
-  export HA_INTEGRATION FAX_RX_NOTIFY FAX_HISTORY_KEEP FAX_RX_KEEP
+  export HA_INTEGRATION FAX_RX_NOTIFY FAX_RX_PREVIEW FAX_HISTORY_KEEP FAX_RX_KEEP
   log "HA-Anbindung: ${HA_INTEGRATION}, Benachrichtigung bei Fax-Empfang: ${FAX_RX_NOTIFY}, Verlauf behaelt ${FAX_HISTORY_KEEP} Faxe"
 
   # Schnelle Brother-Erkennung: nur wenn ausschliesslich der Brother genutzt
