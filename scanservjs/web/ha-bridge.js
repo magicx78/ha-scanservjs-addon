@@ -10,6 +10,8 @@
  *     Ueber /api/states gesetzte Zustaende ueberleben keinen HA-Neustart; sie
  *     werden deshalb beim Start und alle 10 Minuten neu geschrieben.
  *   - Optional (fax_receive_notify) eine Benachrichtigung in HA je empfangenem Fax.
+ *   - Optional (fax_receive_preview) ein Vorschaubild der ersten Seite je empfangenem
+ *     Fax fuer die Benachrichtigung aufs Handy, siehe createPreview.
  *
  * Fax-Ereignisse kommen aus /data/fax/fax-log.jsonl (schreiben fax-api.js und
  * pcfax-rx.py); die Datei wird alle 5 s auf neue Zeilen geprueft. Fehler beim
@@ -17,11 +19,18 @@
  */
 const fs = require('fs/promises');
 const path = require('path');
+const crypto = require('crypto');
+const { execFile } = require('child_process');
 
 const apiBase = () => process.env.HA_API_URL || 'http://supervisor/core/api';
 const FAX_LOG = path.join(process.env.FAX_DATA_DIR || '/data/fax', 'fax-log.jsonl');
 const POLL_MS = 5000;
 const REFRESH_MS = 10 * 60 * 1000;
+const RECEIVED_DIR = path.join(process.env.FAX_DATA_DIR || '/data/fax', 'received');
+const PREVIEW_DIR = process.env.FAX_PREVIEW_DIR || '/media/.scanservjs-fax';
+const PREVIEW_URL = '/media/local/.scanservjs-fax';
+const PREVIEW_NAME = /^[0-9a-f]{32}\.jpg$/;
+const PREVIEW_MAX_AGE_MS = 48 * 60 * 60 * 1000;
 
 const enabled = () => process.env.HA_INTEGRATION !== 'false' && Boolean(process.env.SUPERVISOR_TOKEN || process.env.HA_API_URL);
 const reported = new Set();
@@ -103,6 +112,54 @@ async function scanCompleted(entry) {
 
 // --- Fax ---------------------------------------------------------------------
 
+const previewEnabled = () => process.env.FAX_RX_PREVIEW !== 'false';
+
+/** Loescht Vorschaubilder, die aelter als 48 h sind; bei abgeschalteter Option alle. */
+async function cleanPreviews() {
+  const names = await fs.readdir(PREVIEW_DIR).catch(() => []);
+  for (const name of names.filter(n => PREVIEW_NAME.test(n))) {
+    const file = path.join(PREVIEW_DIR, name);
+    try {
+      if (!previewEnabled() || Date.now() - (await fs.stat(file)).mtimeMs > PREVIEW_MAX_AGE_MS) {
+        await fs.unlink(file);
+      }
+    } catch (error) {
+      if (error.code !== 'ENOENT') {
+        console.error(`[ha] Vorschaubild loeschen: ${error.message}`);
+      }
+    }
+  }
+}
+
+/* Erste Seite als JPG (rund 830 x 1170 Pixel). Faxe sind privat: HA liefert /media nur
+ * an angemeldete Benutzer aus, der Ordner mit Punkt erscheint nicht im Medienbrowser,
+ * der Dateiname ist zufaellig und das Bild verschwindet nach 48 h.
+ * Liefert den Pfad fuer die Companion-App oder '' (dann kommt die Meldung ohne Bild). */
+async function createPreview(name) {
+  if (!previewEnabled() || !name || path.basename(name) !== name) {
+    return '';
+  }
+  const target = `${crypto.randomBytes(16).toString('hex')}.jpg`;
+  const file = path.join(PREVIEW_DIR, target);
+  try {
+    await fs.access(path.join(RECEIVED_DIR, name));
+    await fs.mkdir(PREVIEW_DIR, { recursive: true });
+    await new Promise((resolve, reject) => {
+      execFile('gs', ['-q', '-dSAFER', '-dBATCH', '-dNOPAUSE', '-sDEVICE=jpeggray', '-r300', '-dDownScaleFactor=3',
+        '-dJPEGQ=80', '-dFirstPage=1', '-dLastPage=1', `-sOutputFile=${file}`, path.join(RECEIVED_DIR, name)],
+      { timeout: 30000 }, error => (error ? reject(error) : resolve()));
+    });
+    if (!(await fs.stat(file)).size) {
+      throw new Error('leeres Bild');
+    }
+    return `${PREVIEW_URL}/${target}`;
+  } catch (error) {
+    console.error(`[ha] Vorschaubild: ${error.message}`);
+    await fs.unlink(file).catch(() => {});
+    return '';
+  }
+}
+
 async function faxEvent(entry, initial) {
   if (entry.event === 'received') {
     const attributes = {
@@ -120,7 +177,8 @@ async function faxEvent(entry, initial) {
     }
     await fireEvent('scanservjs_fax_received', {
       sender: entry.sender || '', number: entry.number || '', pages: entry.pages || 0,
-      file: entry.file || '', copied: entry.copied || '', time: entry.time
+      file: entry.file || '', copied: entry.copied || '', time: entry.time,
+      image: await createPreview(entry.file), link: ingressLink()
     });
     if (process.env.FAX_RX_NOTIFY !== 'false') {
       // Absender kommt vom fremden Faxgeraet: Markdown-Zeichen entschaerfen.
@@ -239,9 +297,11 @@ function start(scans = []) {
     });
   }
   pollFaxLog(true);
+  cleanPreviews();
+  setInterval(() => { cleanPreviews(); }, 60 * 60 * 1000).unref();
   setInterval(() => { pollFaxLog(false); }, POLL_MS).unref();
   setInterval(() => { refreshSensors(); }, REFRESH_MS).unref();
   console.log('[ha] Home-Assistant-Anbindung aktiv (Ereignisse scanservjs_*, Sensoren sensor.scanservjs_*)');
 }
 
-module.exports = { start, scanCompleted, enabled, _faxEvent: faxEvent, _pollFaxLog: pollFaxLog };
+module.exports = { start, scanCompleted, enabled, _faxEvent: faxEvent, _pollFaxLog: pollFaxLog, _cleanPreviews: cleanPreviews };

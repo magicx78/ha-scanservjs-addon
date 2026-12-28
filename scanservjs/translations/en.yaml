@@ -158,6 +158,9 @@ configuration:
   fax_receive_notify:
     name: Notification on received fax
     description: "Shows a Home Assistant notification for every received fax (sender, pages, file). Default: on."
+  fax_receive_preview:
+    name: Preview image on received fax
+    description: "Creates an image of the first page of every received fax for the phone notification (blueprint). Only available when signed in to HA, deleted after 48 hours. Default: on."
   ha_integration:
     name: Home Assistant integration
     description: "Reports scans and faxes as events (scanservjs_scan_completed, scanservjs_fax_received, scanservjs_fax_sent, scanservjs_fax_failed) and sensors (sensor.scanservjs_*). Default: on."
