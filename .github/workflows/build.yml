@@ -50,7 +50,7 @@ jobs:
         run: node --check scanservjs/config.local.js
 
       - name: Docker build
-        run: docker build --build-arg BUILD_FROM=sbs20/scanservjs:v3.0.3 -t ha-scanservjs-addon:test ./scanservjs
+        run: docker build -t ha-scanservjs-addon:test ./scanservjs
 
       - name: Trivy image scan
         id: trivy_scan

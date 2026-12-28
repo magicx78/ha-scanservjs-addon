@@ -1,5 +1,4 @@
-ARG BUILD_FROM
-FROM $BUILD_FROM
+FROM sbs20/scanservjs:v3.0.3
 
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 

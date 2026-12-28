@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+### Added
+- Workflow `ha-compat.yml`: prueft jeden Pull Request, `main` und taeglich die aktuelle Home-Assistant-Version (stable, taeglich auch beta). Konfiguration gegen das Schema des Supervisors, HA-Anbindung und Blueprint gegen ein echtes Home Assistant Core, Start aller drei Apps mit den Rechten, die neue Installationen seit Supervisor 2026.12.0 vergeben.
+
+### Fixed
+- **scanservjs-ai 2.7.2:** Installation und Update schlugen beim Bau des Images fehl (Rueckfrage von dpkg zu `/etc/ImageMagick-6/policy.xml`). Gleiche Loesung wie in scanservjs, einschliesslich der Freigabe von `convert @-` fuer die PDF-Pipelines.
+- `build.yaml` entfernt, Basis-Images stehen jetzt im Dockerfile. Der Supervisor meldet `build.yaml` seit 2026.04.0 als veraltet und wird die Datei spaeter nicht mehr lesen. An den gebauten Images aendert sich nichts.
+
 ### Changed
 - Dokumentation: Haupt-README auf Deutsch neu gestaltet (Banner `docs/images/readme-banner.svg`, Badge-Zeile, Abschnitte 01 bis 06) und an den Stand von scanservjs 1.8.0 angeglichen. Die ausfuehrliche Optionsreferenz steht neu in `scanservjs/DOCS.md`. Kein Code, keine Konfiguration und keine Version geaendert.
 
