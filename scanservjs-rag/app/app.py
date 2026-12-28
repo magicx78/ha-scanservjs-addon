@@ -923,6 +923,9 @@ def _index_file_bytes(filename: str, file_bytes: bytes) -> tuple[bool, str]:
             c["md5"] = md5
 
         embeddings = [embedder.embed(c["text"]) for c in chunks]
+        if not all(embeddings):
+            # Teilweise gespeichert gaelte die Datei fuer immer als indexiert.
+            return False, f"'{filename}' nicht indexiert: Ollama nicht erreichbar oder Embedding-Modell fehlt."
         added = db.add_document(filename, chunks, embeddings)
         return True, f"'{filename}' indexiert - {added} Chunks."
     finally:

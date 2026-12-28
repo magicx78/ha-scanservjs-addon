@@ -160,21 +160,20 @@ def get_documents_to_reclassify(
     """Holt Dokumente aus Paperless basierend auf Filter."""
     params = {"ordering": "added", "page_size": min(max_docs, 100)}
 
+    # Schon neu klassifizierte Dokumente nie noch einmal: sonst liefe jeder
+    # Neustart mit "tag:..." oder "older_than:..." wieder ueber dieselben.
+    reclassified_id = _get_tag_id(session, api_base, "Re-Klassifiziert")
+    if reclassified_id:
+        params["tags__id__none"] = str(reclassified_id)
+
     if not filter_str or filter_str == "":
         # Default: Dokumente OHNE "KI-Verarbeitet" UND OHNE "Re-Klassifiziert"
-        exclude_ids = []
-        for tag_name in ("KI-Verarbeitet", "Re-Klassifiziert"):
-            tag_id = _get_tag_id(session, api_base, tag_name)
-            if tag_id:
-                exclude_ids.append(tag_id)
+        exclude_ids = [i for i in (_get_tag_id(session, api_base, "KI-Verarbeitet"), reclassified_id) if i]
         if exclude_ids:
             params["tags__id__none"] = ",".join(str(i) for i in exclude_ids)
 
     elif filter_str == "all":
-        # Alle Dokumente, aber nicht schon Re-Klassifiziert
-        reclassified_id = _get_tag_id(session, api_base, "Re-Klassifiziert")
-        if reclassified_id:
-            params["tags__id__none"] = str(reclassified_id)
+        pass  # nur "Re-Klassifiziert" ausgeschlossen
 
     elif filter_str == "untagged":
         params["is_tagged"] = "false"

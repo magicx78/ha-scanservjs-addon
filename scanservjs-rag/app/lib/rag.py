@@ -141,7 +141,7 @@ class RAGEngine:
 
         if self.use_claude:
             try:
-                text = self._answer_claude(user_message)
+                text = self._answer_claude(user_message, system_prompt)
                 yield {"type": "done", "content": text}
             except Exception as exc:  # pragma: no cover - defensive
                 yield {"type": "error", "content": f"Claude-Fehler: {exc}"}
@@ -305,11 +305,11 @@ class RAGEngine:
             return "Modell nicht vorhanden. Bitte in Ollama erst mit 'ollama pull <modell>' laden."
         return ""
 
-    def _answer_ollama(self, user_message: str, stream_placeholder=None) -> str:
+    def _answer_ollama(self, user_message: str, stream_placeholder=None, system_prompt: str = SYSTEM_PROMPT) -> str:
         full_text = ""
         for event in self._stream_ollama(
             user_message=user_message,
-            system_prompt=SYSTEM_PROMPT,
+            system_prompt=system_prompt,
             cancel_check=None,
         ):
             if event["type"] == "token":
@@ -329,7 +329,7 @@ class RAGEngine:
                 return event["content"]
         return full_text or "Keine Antwort erhalten."
 
-    def _answer_claude(self, user_message: str) -> str:
+    def _answer_claude(self, user_message: str, system_prompt: str = SYSTEM_PROMPT) -> str:
         try:
             import anthropic
 
@@ -338,14 +338,13 @@ class RAGEngine:
                 model="claude-haiku-4-5",
                 max_tokens=600,
                 timeout=30.0,
-                system=SYSTEM_PROMPT,
+                system=system_prompt,
                 messages=[{"role": "user", "content": user_message}],
             )
             return message.content[0].text.strip()
-        except ImportError:
-            return self._answer_ollama(user_message)
-        except Exception:  # pragma: no cover - fallback path
-            return self._answer_ollama(user_message)
+        except Exception as exc:
+            logger.warning("Claude nicht nutzbar, Antwort kommt von Ollama: %s", exc)
+            return self._answer_ollama(user_message, system_prompt=system_prompt)
 
     def close(self):
         self._client.close()

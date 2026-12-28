@@ -17,6 +17,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 from typing import Optional
@@ -374,6 +375,32 @@ def move_to_dir(src: Path, dest_dir: Path, logger: logging.Logger) -> Optional[P
         return None
 
 
+def free_output_path(consume_dir: Path, stem: str) -> Path:
+    """Freier Name in consume/.
+
+    Wartet dort noch eine gleichnamige Datei oder liegt noch eine Klassifikation
+    unter dem Namen, wird durchnummeriert. Sonst wuerde das fruehere Dokument
+    ueberschrieben oder bekaeme die Angaben des neuen.
+    """
+    counter = 1
+    name = stem
+    while (consume_dir / f"{name}.pdf").exists() or (DATENFRESSER_CACHE_DIR / f"{name}.json").exists():
+        counter += 1
+        name = f"{stem}_{counter}"
+    return consume_dir / f"{name}.pdf"
+
+
+def publish(src: Path, target: Path) -> None:
+    """Legt die fertige Datei in einem Schritt in consume/ ab (nie halb geschrieben)."""
+    part = target.with_name(f".{target.name}.part")
+    try:
+        shutil.copyfile(src, part)
+        os.replace(part, target)
+    except OSError:
+        part.unlink(missing_ok=True)
+        raise
+
+
 # ---------------------------------------------------------------------------
 # Hauptschleife
 # ---------------------------------------------------------------------------
@@ -415,6 +442,7 @@ def watch_once(
     stable = stable_files(entries)
 
     for entry in entries:
+        work_dir = None
         try:
             if entry not in stable:
                 logger.debug(f"{entry.name}: Datei noch nicht vollständig – warte")
@@ -444,6 +472,7 @@ def watch_once(
                 md5 = DuplicateChecker.calculate_md5(entry)
             except OSError as exc:
                 logger.error(f"{entry.name}: MD5 konnte nicht berechnet werden: {exc}")
+                seen.discard(entry)
                 continue
 
             is_dup, original = checker.is_duplicate(md5)
@@ -463,9 +492,10 @@ def watch_once(
             else:
                 is_dup_flag = False
 
-            # OCR + in consume verschieben
-            out_file = run_ocr(entry, consume_dir, ocr_lang, logger)
-            if out_file is None:
+            # OCR in einem Arbeitsordner, erst das fertige PDF kommt nach consume/
+            work_dir = Path(tempfile.mkdtemp(prefix="datenfresser-"))
+            ocr_file = run_ocr(entry, work_dir, ocr_lang, logger)
+            if ocr_file is None:
                 # Retry-Counter prüfen
                 file_key = str(entry)
                 retry_counts[file_key] = retry_counts.get(file_key, 0) + 1
@@ -496,14 +526,7 @@ def watch_once(
             # Retry-Counter zurücksetzen bei Erfolg
             retry_counts.pop(str(entry), None)
 
-            # Original aus Inbox entfernen
-            try:
-                entry.unlink()
-            except OSError as exc:
-                logger.warning(f"{entry.name}: Original konnte nicht gelöscht werden: {exc}")
-
-            # Hash registrieren
-            checker.register_document(md5, entry.name, doc_id="datenfresser")
+            out_file = free_output_path(consume_dir, entry.stem)
 
             # --- Claude-Klassifikation (Optional) ---
             classif_json = None
@@ -517,7 +540,7 @@ def watch_once(
                         }
                         logger.debug(f"{out_file.name}: Duplikat-Marker gespeichert")
                     else:
-                        ocr_text = extract_text_from_pdf(out_file, logger)
+                        ocr_text = extract_text_from_pdf(ocr_file, logger)
                         if ocr_text and ocr_text.strip():
                             result = namer.classify(ocr_text[:5000])
                             if "KI-Fehler" in (result.get("tags") or []):
@@ -549,6 +572,25 @@ def watch_once(
                 except Exception as exc:
                     logger.warning(f"{out_file.name}: Klassifikation fehlgeschlagen: {exc}")
 
+            # Erst nach der Klassifikation ausliefern: Paperless kann sofort
+            # zugreifen, und auto_consume.py sucht dann schon nach dem Cache.
+            try:
+                publish(ocr_file, out_file)
+            except OSError:
+                (DATENFRESSER_CACHE_DIR / f"{out_file.stem}.json").unlink(missing_ok=True)
+                raise
+
+            # Hash registrieren
+            checker.register_document(md5, entry.name, doc_id="datenfresser")
+
+            # Original aus Inbox entfernen. Danach ist der Name wieder frei: eine
+            # neue Datei gleichen Namens ("Scan.pdf") muss erkannt werden.
+            try:
+                entry.unlink()
+                seen.discard(entry)
+            except OSError as exc:
+                logger.warning(f"{entry.name}: Original konnte nicht gelöscht werden: {exc}")
+
             last_doc = out_file.name
             logger.info(f"{entry.name} → {out_file.name} in consume/ verschoben")
 
@@ -570,6 +612,9 @@ def watch_once(
             logger.error(f"Unerwarteter Fehler bei {entry.name}: {exc}", exc_info=True)
             seen.discard(entry)
             continue
+        finally:
+            if work_dir:
+                shutil.rmtree(work_dir, ignore_errors=True)
 
     # Status-Datei aktualisieren (nach jedem Poll-Durchlauf)
     write_datenfresser_status(

@@ -1,5 +1,12 @@
 # Änderungsprotokoll
 
+## 1.0.27
+
+- Behoben: Gleichnamige Dateien aus verschiedenen Ordnern überschrieben sich im Index. Von geänderten Dateien blieben alte Textstellen zurück.
+- Behoben: Hochgeladene Dateien blieben unvollständig im Index, wenn Ollama währenddessen nicht erreichbar war.
+- Mehrseitige TIFF-Dateien werden ganz gelesen, nicht nur die erste Seite.
+- Ist die Claude-Schnittstelle nicht nutzbar, steht der Grund jetzt im Protokoll.
+
 ## 1.0.26
 
 - Behoben: War Ollama beim Indexieren nicht erreichbar, blieb ein Dokument dauerhaft unvollständig im Index. Es wird jetzt beim nächsten Lauf wiederholt.

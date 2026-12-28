@@ -101,19 +101,24 @@ def main() -> None:
         lock_fh.close()
 
 
-def _get_ki_tag_id(session: requests.Session, base: str, logger: logging.Logger) -> Optional[int]:
-    """Gibt die ID des Tags 'KI-Verarbeitet' zurück (None falls nicht vorhanden)."""
+# Dokumente mit einem dieser Tags sind erledigt oder warten auf den Menschen.
+# Ohne "Pruefen" und "Duplikat" kaeme dieselbe Meldung bei jedem Durchlauf wieder.
+DONE_TAGS = ("KI-Verarbeitet", "Pruefen", "Duplikat")
+
+
+def _get_tag_id(session: requests.Session, base: str, name: str, logger: logging.Logger) -> Optional[int]:
+    """Gibt die ID eines Tags zurück (None falls nicht vorhanden)."""
     try:
         resp = session.get(
             f"{base}/api/tags/",
-            params={"name__iexact": "KI-Verarbeitet"},
+            params={"name__iexact": name},
             timeout=10,
         )
         resp.raise_for_status()
         results = resp.json().get("results") or []
         return int(results[0]["id"]) if results else None
     except requests.RequestException as exc:
-        logger.warning(f"Fehler beim Abrufen des KI-Verarbeitet-Tags: {exc}")
+        logger.warning(f"Fehler beim Abrufen des Tags {name}: {exc}")
         return None
     except Exception as exc:
         logger.error(f"Unerwarteter Fehler beim Tag-Abruf: {exc}")
@@ -204,8 +209,12 @@ def _run() -> None:
     max_retries = int(config.get("poll_max_retries", DEFAULT_MAX_RETRIES))
     timeout = int(config.get("poll_request_timeout", DEFAULT_REQUEST_TIMEOUT))
 
-    # ID des KI-Verarbeitet-Tags ermitteln (zum Ausfiltern bereits verarbeiteter Dokumente)
-    ki_tag_id = _get_ki_tag_id(session, base, logger)
+    # Erledigte Dokumente schon in der Abfrage ausschliessen. Danach gefiltert
+    # wuerden 50 alte Treffer die neuen Dokumente dauerhaft verdecken.
+    params = {"document_type__isnull": "true", "ordering": "added", "page_size": 50}
+    done_ids = {tid for tid in (_get_tag_id(session, base, name, logger) for name in DONE_TAGS) if tid is not None}
+    if done_ids:
+        params["tags__id__none"] = ",".join(str(tid) for tid in sorted(done_ids))
 
     # Dokumente ohne document_type = noch nicht verarbeitet (mit Retry)
     resp = _api_request_with_retry(
@@ -214,23 +223,14 @@ def _run() -> None:
         max_retries=max_retries,
         timeout=timeout,
         logger=logger,
-        params={"document_type__isnull": "true", "ordering": "added", "page_size": 50},
+        params=params,
     )
 
     if resp is None:
         logger.error("[poll] Dokumentabfrage fehlgeschlagen – Abbruch")
         return
 
-    all_docs = resp.json().get("results") or []
-
-    # Bereits KI-verarbeitete Dokumente herausfiltern
-    if ki_tag_id is not None:
-        docs = [d for d in all_docs if ki_tag_id not in (d.get("tags") or [])]
-        skipped = len(all_docs) - len(docs)
-        if skipped:
-            print(f"  {skipped} Dokument(e) bereits KI-verarbeitet – übersprungen.")
-    else:
-        docs = all_docs
+    docs = [d for d in resp.json().get("results") or [] if not done_ids.intersection(d.get("tags") or [])]
 
     if not docs:
         print("Keine neuen Dokumente zur Verarbeitung.")

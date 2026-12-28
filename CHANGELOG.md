@@ -13,6 +13,35 @@
 ### Changed
 - Dokumentation: Haupt-README auf Deutsch neu gestaltet (Banner `docs/images/readme-banner.svg`, Badge-Zeile, Abschnitte 01 bis 06) und an den Stand von scanservjs 1.8.0 angeglichen. Die ausfuehrliche Optionsreferenz steht neu in `scanservjs/DOCS.md`. Kein Code, keine Konfiguration und keine Version geaendert.
 
+## [scanservjs 1.13.1 / scanservjs-ai 2.7.6 / scanservjs-rag 1.0.27] - 2026-12-28
+
+### Fixed (scanservjs)
+- HA-Fax: Datum, Jahr oder eine kurze Zahl direkt hinter der Nummer im Dokumentnamen fuehrt in den Wartebereich. Vorher wurden die Ziffern teils angehaengt („Fax 0521 123456 05.12.2026“ ergab 052112345605) und das Fax ging an eine falsche Nummer.
+- `normalizeNumber`: „(0)“ entfaellt hinter der Laendervorwahl.
+- `pcfax-rx.py`: Bricht eine Sitzung ab, werden die schon empfangenen Seiten als Rohdaten in `/data/fax/failed` abgelegt. Unerwartete Antworten des Geraets beenden den Empfaenger nicht mehr.
+- HA-Scan: Nur bekannte Dateiendungen werden aus dem Namen entfernt.
+
+### Fixed (scanservjs, scanservjs-ai)
+- `split_delim_lines` verlor den letzten Eintrag, ein einzelner Eintrag in `saned_net_hosts` oder `airscan_devices` blieb wirkungslos.
+- `generic_scanner_ip`: Die Zeilen landeten in `airscan.conf` unter `[blacklist]` statt `[devices]`.
+- Brother-Treiber: Downloads werden mit `dpkg-deb` geprueft, bevor sie installiert oder in `/data/brother-cache` gespeichert werden. `brother_driver_sha256` bricht bei Abweichung jetzt wirklich ab (die Pruefung lief in einem `||`-Aufruf ohne Wirkung).
+- `ip route get` ohne Route und eine fehlgeschlagene Registrierung beendeten das Addon beim Start.
+- Brother-IDs in gemischten Geraetelisten: Trennzeichen wechselt auf `|`.
+- Tastenscans liegen nicht mehr zugleich im Paperless-Ordner und in der Datenfresser-Inbox (doppelte Dokumente).
+
+### Fixed (scanservjs-ai)
+- Datenfresser: gleiche Dateinamen werden wieder erkannt, die Ausgabe wird bei Bedarf nummeriert, OCR laeuft in einem Arbeitsordner und das fertige PDF kommt in einem Schritt nach consume. Das Original wird erst danach geloescht. Laeuft auch ohne KI-Zugang.
+- `update_document` behaelt vorhandene Tags (ausser alten `Pruefen` und `KI-Fehler`), prueft das Datum, und `auto_consume.py` setzt `KI-Verarbeitet` nur noch nach erfolgreichem Speichern.
+- `poll_new_docs.py` schliesst `KI-Verarbeitet`, `Pruefen` und `Duplikat` schon in der Abfrage aus.
+- `reclassify.py` schliesst `Re-Klassifiziert` bei jedem Filter aus.
+- `ai_poll_interval` wird auf 1 bis 59 begrenzt.
+
+### Fixed (scanservjs-rag)
+- Abschnitte sind nach Pfad statt Dateiname eindeutig; Reste einer frueheren Fassung werden entfernt. Uploads ohne vollstaendige Embeddings werden nicht gespeichert. Mehrseitige TIFF werden ganz gelesen. Claude bekommt beim Verfeinern den passenden Prompt, Fehler stehen im Protokoll.
+
+### Tests
+- Neue Tests zu fast allen Punkten oben. Die Tests von scanservjs-rag laufen jetzt in der CI.
+
 ## [scanservjs 1.13.0] - 2026-12-28
 
 ### Added (scanservjs)

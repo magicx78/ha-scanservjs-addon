@@ -348,6 +348,7 @@ def parse_fdcs(text):
 def receive_session():
     """Holt ein anstehendes Fax ab. Liefert dict mit Seiten oder None (nichts da)."""
     conn = Conn(DEVICE_IP, TCP_PORT, time.time() + SESSION_TIMEOUT)
+    pages = []
     try:
         conn.expect(m_exact("+OK 200"), what="+OK 200")
         when = conn.command("AT+BRFAXRECEIVEDATEANDTIME", m_prefix("OK"))
@@ -370,7 +371,6 @@ def receive_session():
             return t if t == "OK" else None
 
         conn.command("ATA", ata_match, timeout=90)
-        pages = []
         while True:
             state = {"hng": None}
 
@@ -398,6 +398,9 @@ def receive_session():
             conn.expect(m_exact("OK"), what="OK nach Seite")
         return {"time": when, "sender": sender.strip(), "tsi": tsi["id"], "station": station, "number": number,
                 "pages": pages}
+    except (OSError, FaxError, ValueError) as exc:
+        exc.pages = pages  # schon uebertragene Seiten nicht verwerfen
+        raise
     finally:
         conn.close()
 
@@ -581,7 +584,7 @@ class Receiver:
             result = init_session()
         except Skip as exc:
             result = str(exc)
-        except (OSError, FaxError) as exc:
+        except (OSError, FaxError, ValueError) as exc:
             result = f"Fehler: {exc}"
         self.init_ok = result == "ok"
         self.last_init = time.time()
@@ -602,8 +605,8 @@ class Receiver:
             set_status(lastReceive=now_iso())
         except Skip as exc:
             log("rx-nothing", message=str(exc))
-        except (OSError, FaxError, subprocess.SubprocessError) as exc:
-            pages = fax["pages"] if fax else []
+        except (OSError, FaxError, ValueError, subprocess.SubprocessError) as exc:
+            pages = fax["pages"] if fax else getattr(exc, "pages", [])
             save_failed(pages, str(exc))
             log("rx-error", message=str(exc))
         finally:

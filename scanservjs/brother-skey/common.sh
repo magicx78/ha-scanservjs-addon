@@ -161,7 +161,9 @@ append_scan_args() {
   [[ -n "${extra}" ]] || return 0
 
   read -r -a parsed <<<"${extra}"
-  [[ "${#parsed[@]}" -gt 0 ]] && args_ref+=("${parsed[@]}")
+  if [[ "${#parsed[@]}" -gt 0 ]]; then
+    args_ref+=("${parsed[@]}")
+  fi
 }
 
 append_skey_args() {
@@ -311,6 +313,13 @@ convert_profile_output() {
       ;;
   esac
 
+  # Mehrere Seiten passen in kein JPG: convert legte name-0.jpg, name-1.jpg ... an.
+  if [[ "$target_format" == "jpeg" && ( "$ext" == "tif" || "$ext" == "tiff" ) && "$(tiff_page_count "${output_file}")" -gt 1 ]]; then
+    button_log "info" "output conversion skipped for profile=${profile}: multi-page TIF stays TIF"
+    printf '%s\n' "$output_file"
+    return 0
+  fi
+
   if ! command -v convert >/dev/null 2>&1; then
     button_log "warn" "output conversion skipped for profile=${profile}: convert not found"
     return 1
@@ -422,11 +431,14 @@ copy_scan_output() {
   fi
 
   # --- Optional: zusaetzlich in die Datenfresser-Inbox kopieren ---
-  # Nur wenn datenfresser_enabled gesetzt ist (Standard: false).
+  # Nur wenn datenfresser_enabled gesetzt ist (Standard: false). Liegt der Scan
+  # schon im Paperless-Ordner, nicht noch einmal: der Datenfresser liefert auch
+  # dorthin und jeder Tastenscan kaeme doppelt an.
   local datenfresser_inbox="${DATENFRESSER_INBOX:-/share/datenfresser/inbox}"
   if [[ "${DATENFRESSER_ENABLED:-false}" == "true" \
         && -n "${datenfresser_inbox}" && "${datenfresser_inbox}" != "null" \
-        && "${datenfresser_inbox}" != "${COPY_SCANS_TO:-}" ]]; then
+        && "${datenfresser_inbox}" != "${COPY_SCANS_TO:-}" ]] \
+     && ! { [[ "${copied_to_target}" == "true" ]] && paperless_target_enabled; }; then
     mkdir -p "${datenfresser_inbox}" 2>/dev/null || true
     if cp -f "${output_file}" "${datenfresser_inbox}/"; then
       button_log "info" "copied to datenfresser inbox: ${datenfresser_inbox}/$(basename "${output_file}")"

@@ -1,5 +1,19 @@
 # Änderungsprotokoll
 
+## 2.7.6
+
+**Behoben**
+
+- Datenfresser: Eine zweite Datei mit gleichem Namen („Scan.pdf“) wurde bis zum Neustart ignoriert. Gleichnamige Dateien überschreiben sich in Paperless nicht mehr.
+- Von Hand gesetzte Tags bleiben bei der KI-Klassifikation erhalten.
+- Tastenscans kamen doppelt in Paperless an.
+- Datenfresser und Upload laufen jetzt auch ohne KI-Zugang; bisher blieben Uploads liegen.
+- Dokumente ohne lesbaren Text und Duplikate meldeten sich alle 5 Minuten erneut und konnten neue Dokumente blockieren.
+- Konnte Paperless die Angaben nicht speichern, galt das Dokument trotzdem als verarbeitet. Es wird jetzt erneut versucht. Ungültige Datumsangaben der KI verhindern das Speichern nicht mehr.
+- Neuklassifizierung nimmt schon bearbeitete Dokumente bei keinem Filter noch einmal.
+- `ai_poll_interval` außerhalb von 1 bis 59 legt die Abfrage nicht mehr lahm.
+- Scanner und Brother-Treiber: dieselben Korrekturen wie in scanservjs 1.13.1.
+
 ## 2.7.5
 
 - Mehrseitige Scans aus der Oberfläche landen nicht mehr als ZIP im Paperless-Ordner: PDF-Einzelseiten kommen einzeln an, Bilder als ein PDF.
