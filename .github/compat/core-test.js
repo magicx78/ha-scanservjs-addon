@@ -70,7 +70,12 @@ async function main() {
     const r = await fetch(`${HA}/api/states/${entity}`, { headers: { Authorization: `Bearer ${token}` } });
     return r.ok ? r.json() : null;
   };
-  await until('Automationen geladen', async () => (await state('automation.scan'))?.state === 'on' && (await state('automation.fax'))?.state === 'on', 120);
+  // Automationen lauschen erst, wenn HA fertig gestartet ist; vorher gingen Ereignisse verloren.
+  await until('Automationen lauschen', async () => {
+    const r = await fetch(`${HA}/api/events`, { headers: { Authorization: `Bearer ${token}` } });
+    const listening = r.ok ? (await r.json()).map(e => e.event) : [];
+    return ['scanservjs_scan_completed', 'scanservjs_fax_received'].every(e => listening.includes(e));
+  }, 180);
 
   process.env.HA_API_URL = `${HA}/api`;
   process.env.SUPERVISOR_TOKEN = token;
