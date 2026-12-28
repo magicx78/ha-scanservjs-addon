@@ -1,8 +1,14 @@
 # Änderungsprotokoll
 
-## 2.7.4
+## 2.7.5
 
 - Mehrseitige Scans aus der Oberfläche landen nicht mehr als ZIP im Paperless-Ordner: PDF-Einzelseiten kommen einzeln an, Bilder als ein PDF.
+
+## 2.7.4
+
+**Geändert**
+
+- Weitere feste Vorgaben in den eingebauten KI-Prompts sind jetzt neutrale Platzhalter. Lohnabrechnungen bekommen immer den Tag `Lohn`. Eigene Angaben gehören in `custom_tags_rules`.
 
 ## 2.7.3
 

@@ -732,10 +732,10 @@ Du extrahierst Tags, Personen und Firmen aus einem deutschen Haushaltsdokument.
 
 ## Bekannte Stammdaten
 Personen, Orte und eigene Firmen: siehe "Zusaetzliche Regeln" (Option custom_tags_rules), falls vorhanden
-Firmen   : Amazon, Shell, BKK, Sparkasse, Riverty, Telekom, Vodafone, E.ON, ADAC
+Firmen   : Amazon, Telekom, Vodafone, E.ON, ADAC
 
 ## Pflicht-Tags je Dokumenttyp
-- Lohn / Lohnsteuer             -> Tags MUSS [Sparkasse] enthalten
+- Lohn / Lohnsteuer             -> Tags MUSS [Lohn] enthalten
 - Kranken- / Sozialversicherung -> Tags MUSS [Versicherung] enthalten
 - Rezepte                       -> Tags MUSS [Rezepte] enthalten
 - Haus-Bauakten                 -> Tags MUSS [Haus] UND den Ort enthalten
@@ -757,10 +757,10 @@ Firmen   : Amazon, Shell, BKK, Sparkasse, Riverty, Telekom, Vodafone, E.ON, ADAC
 
 ## Referenzbeispiele
 Lohnabrechnung Musterfirma fuer Erika Mustermann, Januar 2024:
-{"tags":["Musterfirma","Mustermann","Lohn","2024","Sparkasse"],"person":"Erika Mustermann","firma":"Musterfirma","konfidenz":0.95}
+{"tags":["Musterfirma","Mustermann","Lohn","2024"],"person":"Erika Mustermann","firma":"Musterfirma","konfidenz":0.95}
 
-BKK Krankengeld-Bescheinigung fuer Max Mustermann:
-{"tags":["BKK","Mustermann","Versicherung","Krankengeld","2025"],"person":"Max Mustermann","firma":"BKK","konfidenz":0.90}
+Musterkasse Krankengeld-Bescheinigung fuer Max Mustermann:
+{"tags":["Musterkasse","Mustermann","Versicherung","Krankengeld","2025"],"person":"Max Mustermann","firma":"Musterkasse","konfidenz":0.90}
 
 Amazon Rechnung ueber USB-Kabel, 15.02.2025:
 {"tags":["Amazon","Rechnung","2025","Online-Kauf"],"person":null,"firma":"Amazon","konfidenz":0.92}
@@ -818,8 +818,8 @@ Sozialversicherung | Rechnung | Arbeit | Sonstiges
 Lohnabrechnung Erika Mustermann, Musterfirma, Januar 2024:
 {"datum":"2024-01-00","kategorie":"Lohn","beschreibung":"Musterfirma-Verdienstabrechnung-Januar-2024"}
 
-BKK Krankengeld-Bescheinigung 01.03.2025:
-{"datum":"2025-03-01","kategorie":"Krankenkasse","beschreibung":"BKK-Krankengeld-Ende-AU"}
+Musterkasse Krankengeld-Bescheinigung 01.03.2025:
+{"datum":"2025-03-01","kategorie":"Krankenkasse","beschreibung":"Musterkasse-Krankengeld-Ende-AU"}
 
 Amazon Rechnung USB-Kabel 15.02.2025:
 {"datum":"2025-02-15","kategorie":"Rechnung","beschreibung":"Amazon-Rechnung-USB-Kabel"}
@@ -830,8 +830,8 @@ Finanzamt Musterstadt Einkommensteuerbescheid 2023:
 Hausarzt Muster Ueberweisung zum Radiologen:
 {"datum":"2025-01-15","kategorie":"Arzt","beschreibung":"Muster-Ueberweisung-Radiologie"}
 
-Sparkasse Musterstadt Kontoauszug Maerz 2025:
-{"datum":"2025-03-00","kategorie":"Rechnung","beschreibung":"Sparkasse-Musterstadt-Kontoauszug-Maerz-2025"}
+Musterbank Kontoauszug Maerz 2025:
+{"datum":"2025-03-00","kategorie":"Rechnung","beschreibung":"Musterbank-Kontoauszug-Maerz-2025"}
 
 Arbeitsvertrag Musterfirma fuer Erika Mustermann:
 {"datum":"2023-04-01","kategorie":"Arbeit","beschreibung":"Musterfirma-Arbeitsvertrag-Mustermann"}

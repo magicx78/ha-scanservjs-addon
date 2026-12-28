@@ -58,7 +58,7 @@ class TestClaudeLimit:
 
     def test_valid_tags_call_merges_correctly(self, namer):
         """Beide Calls erfolgreich → Felder korrekt zusammengeführt."""
-        tags_json = '{"tags": ["Sparkasse", "2024"], "person": "Erika", "firma": null, "konfidenz": 0.9}'
+        tags_json = '{"tags": ["Musterbank", "2024"], "person": "Erika", "firma": null, "konfidenz": 0.9}'
         filename_json = '{"datum": "2024-01-15", "kategorie": "Lohn", "beschreibung": "Musterfirma-Abrechnung"}'
 
         call_count = 0
@@ -75,7 +75,7 @@ class TestClaudeLimit:
 
         assert result["datum"] == "2024-01-15"
         assert result["kategorie"] == "Lohn"
-        assert "Sparkasse" in result["tags"]
+        assert "Musterbank" in result["tags"]
         assert result["person"] == "Erika"
         assert result["konfidenz"] == pytest.approx(0.9)
 
