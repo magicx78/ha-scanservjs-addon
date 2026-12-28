@@ -7,9 +7,11 @@ on:
       - main
     paths:
       - "scanservjs/**"
+      - "scanservjs-ai/**"
   pull_request:
     paths:
       - "scanservjs/**"
+      - "scanservjs-ai/**"
 
 jobs:
   test:
@@ -31,12 +33,17 @@ jobs:
       - name: Syntax der Addon-Module
         run: |
           for f in scanservjs/config.local.js scanservjs/web/*.js scanservjs/fax/*.js scanservjs/scanprinter/*.js; do node --check "$f"; done
-          bash -n scanservjs/run.sh scanservjs/scanprinter/scaninbox scanservjs/fax/faxinbox
+          for f in scanservjs/run.sh scanservjs-ai/run.sh scanservjs/brother-skey/*.sh scanservjs/scanprinter/scaninbox scanservjs/fax/faxinbox; do bash -n "$f"; done
 
-      - name: Node-Tests (Fax-Nummern, Zusatz-API, HA-Anbindung, HA-Scan)
+      - name: Node-Tests (Fax-Nummern, Zusatz-API, HA-Anbindung, HA-Scan, Shell-Skripte)
         run: node --test scanservjs/tests/*.test.js
 
       - name: Python-Tests (Fax-Empfang)
         run: |
           pip install pytest
           pytest scanservjs/tests/ -v --tb=short
+
+      - name: Python-Tests (KI-Addon)
+        run: |
+          pip install -r scanservjs-ai/scripts/requirements.txt
+          pytest scanservjs-ai/scripts/tests/

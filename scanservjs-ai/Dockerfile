@@ -12,7 +12,7 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold \
         jq curl ca-certificates libusb-0.1-4 sane-airscan iproute2 \
         python3 python3-pip python3-venv cron \
-        tesseract-ocr tesseract-ocr-deu ocrmypdf poppler-utils imagemagick \
+        tesseract-ocr tesseract-ocr-deu ocrmypdf poppler-utils imagemagick libtiff-tools \
         libreoffice-writer-nogui \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/* \
@@ -48,8 +48,9 @@ COPY scripts/ /opt/paperless-ai/
 # scanservjs-Konfiguration
 COPY config.local.js /etc/scanservjs/config.local.js
 COPY brother-skey /opt/scanservjs-brother-skey
+COPY paperless /opt/scanservjs-paperless
 COPY run.sh /usr/local/bin/run.sh
-RUN chmod +x /usr/local/bin/run.sh /opt/scanservjs-brother-skey/*.sh
+RUN chmod +x /usr/local/bin/run.sh /opt/scanservjs-brother-skey/*.sh /opt/scanservjs-paperless/*.sh
 
 # Claude-Theme: CSS + JS in scanservjs-Frontend injizieren
 COPY custom.css /opt/custom.css

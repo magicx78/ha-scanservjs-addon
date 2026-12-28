@@ -6,7 +6,6 @@ TEST-05: build_title – Titel > 128 Zeichen wird korrekt abgeschnitten
 import sys
 from pathlib import Path
 
-import pytest
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "scripts"))
 
@@ -18,10 +17,10 @@ class TestBuildTitle:
         result = build_title({
             "datum": "2024-01-15",
             "kategorie": "Lohn",
-            "beschreibung": "Bauhaus-Abrechnung",
+            "beschreibung": "Musterfirma-Abrechnung",
             "tags": ["Sparkasse", "2024"],
         })
-        assert result == "2024-01-15_Lohn_Bauhaus-Abrechnung_[Sparkasse][2024]"
+        assert result == "2024-01-15_Lohn_Musterfirma-Abrechnung_[Sparkasse][2024]"
 
     def test_title_truncated_at_128_chars(self):
         """Titel mit langen Tags wird auf 128 Zeichen begrenzt."""

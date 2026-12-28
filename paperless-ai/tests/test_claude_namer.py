@@ -58,8 +58,8 @@ class TestClaudeLimit:
 
     def test_valid_tags_call_merges_correctly(self, namer):
         """Beide Calls erfolgreich → Felder korrekt zusammengeführt."""
-        tags_json = '{"tags": ["Sparkasse", "2024"], "person": "Maike", "firma": null, "konfidenz": 0.9}'
-        filename_json = '{"datum": "2024-01-15", "kategorie": "Lohn", "beschreibung": "Bauhaus-Abrechnung"}'
+        tags_json = '{"tags": ["Sparkasse", "2024"], "person": "Erika", "firma": null, "konfidenz": 0.9}'
+        filename_json = '{"datum": "2024-01-15", "kategorie": "Lohn", "beschreibung": "Musterfirma-Abrechnung"}'
 
         call_count = 0
 
@@ -71,12 +71,12 @@ class TestClaudeLimit:
             return msg
 
         with patch.object(namer.client.messages, "create", side_effect=fake_create):
-            result = namer.classify("Lohnabrechnung Bauhaus Januar 2024")
+            result = namer.classify("Lohnabrechnung Musterfirma Januar 2024")
 
         assert result["datum"] == "2024-01-15"
         assert result["kategorie"] == "Lohn"
         assert "Sparkasse" in result["tags"]
-        assert result["person"] == "Maike"
+        assert result["person"] == "Erika"
         assert result["konfidenz"] == pytest.approx(0.9)
 
     def test_normalize_unknown_kategorie(self, namer):

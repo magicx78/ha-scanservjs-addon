@@ -19,8 +19,8 @@ def mock_logger():
 def sample_ocr_text():
     """Sample OCR-Text für Classification-Tests."""
     return """
-    Firma: Bauhaus
-    Lohnabrechnung für Christian Wiesbrock
+    Firma: Musterfirma
+    Lohnabrechnung für Max Mustermann
     Januar 2024
     Bruttolohn: 3500 EUR
     Steuern: 800 EUR
@@ -34,9 +34,9 @@ def sample_ocr_text():
 def mock_claude_response():
     """Mock Claude API Response für classification."""
     return {
-        "tags": ["Bauhaus", "Lohn", "2024"],
-        "person": "Christian-Wiesbrock",
-        "firma": "Bauhaus",
+        "tags": ["Musterfirma", "Lohn", "2024"],
+        "person": "Max-Mustermann",
+        "firma": "Musterfirma",
         "kategorie": "Lohn",
         "beschreibung": "Lohnabrechnung-Januar",
         "datum": "2024-01-31",
@@ -49,7 +49,7 @@ def mock_paperless_response():
     """Mock Paperless API Response für update_document."""
     return {
         "id": 123,
-        "title": "2024-01-31_Lohn_Lohnabrechnung-Januar_[Bauhaus][Lohn][2024]",
+        "title": "2024-01-31_Lohn_Lohnabrechnung-Januar_[Musterfirma][Lohn][2024]",
         "document_type": 5,
         "correspondent": 10,
         "tags": [1, 2, 3],

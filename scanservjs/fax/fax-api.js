@@ -118,9 +118,9 @@ async function listReceived(limit = 30) {
 }
 
 async function countPdfPages(file) {
-  // Ghostscript ist im Image (ImageMagick-PDF-Delegate). -dNOSAFER nur fuer das
-  // Lesen der eigenen, gerade erzeugten Datei.
-  const { stdout } = await run('gs', ['-q', '-dNODISPLAY', '-dNOSAFER', '-dNOPAUSE', '-dBATCH',
+  // Ghostscript ist im Image (ImageMagick-PDF-Delegate). Das PDF kann aus dem LAN
+  // kommen (Druckauftrag, Upload): Sandbox an, nur diese eine Datei lesbar.
+  const { stdout } = await run('gs', ['-q', '-dNODISPLAY', '-dSAFER', `--permit-file-read=${file}`, '-dNOPAUSE', '-dBATCH',
     '-c', `(${file.replace(/[()\\]/g, '\\$&')}) (r) file runpdfbegin pdfpagecount = quit`], { timeout: 60000 });
   const pages = parseInt(stdout.trim().split('\n').pop(), 10);
   if (!Number.isFinite(pages) || pages < 1) {

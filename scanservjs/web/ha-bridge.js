@@ -74,8 +74,10 @@ const ingressLink = () => {
 
 let scansToday = { day: '', count: 0 };
 
+const localDay = time => new Date(time).toLocaleDateString('sv-SE', { timeZone: process.env.TZ || 'Europe/Berlin' });
+
 function countToday() {
-  const day = new Date().toLocaleDateString('sv-SE', { timeZone: process.env.TZ || 'Europe/Berlin' });
+  const day = localDay(Date.now());
   if (scansToday.day !== day) {
     scansToday = { day, count: 0 };
   }
@@ -220,17 +222,20 @@ async function refreshSensors() {
 
 let started = false;
 
-/** @param {{lastScan?: object}} initialState */
-function start(initialState = {}) {
+/** @param {object[]} scans  Verlauf (aelteste zuerst): letzter Scan und Zaehler von heute */
+function start(scans = []) {
   if (started || !enabled()) {
     return;
   }
   started = true;
-  if (initialState.lastScan) {
-    const s = initialState.lastScan;
+  const s = scans[scans.length - 1];
+  if (s) {
+    const today = localDay(Date.now());
+    scansToday = { day: today, count: scans.filter(e => Date.parse(e.time) && localDay(e.time) === today).length };
     setSensor('sensor.scanservjs_letzter_scan', s.time, {
       friendly_name: 'scanservjs letzter Scan', icon: 'mdi:scanner', device_class: 'timestamp',
-      datei: s.file, groesse_kb: Math.round((s.size || 0) / 1024), voreinstellung: s.preset || ''
+      datei: s.file, groesse_kb: Math.round((s.size || 0) / 1024), voreinstellung: s.preset || '',
+      scans_heute: scansToday.count
     });
   }
   pollFaxLog(true);

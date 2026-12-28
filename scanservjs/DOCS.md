@@ -1,6 +1,6 @@
 # scanservjs Scan Server – Dokumentation
 
-Stand: App-Version 1.9.0 (Home Assistant nennt Add-ons seit 2026.2 „Apps“). Alle Optionen stehen in `config.yaml`; hier sind sie nach Thema geordnet. Optionales ist standardmäßig aus; an sind nur Design, Verlauf und die Meldungen an Home Assistant.
+Stand: App-Version 1.11.0 (Home Assistant nennt Add-ons seit 2026.2 „Apps“). Alle Optionen stehen in `config.yaml`; hier sind sie nach Thema geordnet. Optionales ist standardmäßig aus; an sind nur Design, Verlauf und die Meldungen an Home Assistant.
 
 ## Erster Start
 
@@ -63,7 +63,7 @@ Geräte-Tasten:
 
 | Option | Bedeutung |
 | :--- | :--- |
-| `brother_scan_source` (`ADF`) | `ADF`: erst Vorlageneinzug, alle Seiten als ein PDF, bei leerem Einzug eine Seite vom Flachbett; `FB`: immer Flachbett. |
+| `brother_scan_source` (`ADF`) | `ADF`: erst Vorlageneinzug, alle Seiten als ein PDF, bei leerem Einzug eine Seite vom Flachbett. Bricht der Einzug mitten im Stapel ab (Papierstau), werden die schon gescannten Seiten als `…_unvollstaendig.pdf` gespeichert; `FB`: immer Flachbett. |
 | `brother_button_output_dir` | Ausgabeordner; leer = scanservjs `data/output` (Reiter „Files“). |
 | `brother_button_default_resolution` (300) | Auflösung der Tasten; 300 ist für OCR meist der beste Kompromiss. |
 | `brother_button_scan_format` | `jpeg`, `jpg`, `png`, `tiff`, `tif` oder `pdf`. |
