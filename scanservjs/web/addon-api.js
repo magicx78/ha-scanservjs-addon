@@ -12,6 +12,7 @@
  */
 const fs = require('fs/promises');
 const fsSync = require('fs');
+const http = require('http');
 const path = require('path');
 const crypto = require('crypto');
 
@@ -146,6 +147,30 @@ function cleanPresets(input) {
 // --- Scan ---------------------------------------------------------------------
 
 /**
+ * POST mit JSON an 127.0.0.1. http.request statt fetch: fetch bricht nach 300 s
+ * ohne Antwort-Header ab (undici headersTimeout), scanservjs antwortet aber erst,
+ * wenn alle Seiten gescannt und verarbeitet sind (grosse Stapel, OCR).
+ * @returns {Promise<{status: number, text: string}>}
+ */
+function postJson(port, urlPath, body, timeoutMs) {
+  return new Promise((resolve, reject) => {
+    const payload = Buffer.from(JSON.stringify(body));
+    const req = http.request({
+      host: '127.0.0.1', port, path: urlPath, method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'Content-Length': payload.length },
+      signal: AbortSignal.timeout(timeoutMs)
+    }, res => {
+      const chunks = [];
+      res.on('data', c => chunks.push(c));
+      res.on('error', reject);
+      res.on('end', () => resolve({ status: res.statusCode, text: Buffer.concat(chunks).toString('utf8') }));
+    });
+    req.on('error', reject);
+    req.end(payload);
+  });
+}
+
+/**
  * Schickt eine Anfrage an die eigene scanservjs-API. Nur eine gleichzeitig,
  * weil scanservjs selbst parallele Scans nicht abfaengt.
  */
@@ -158,18 +183,12 @@ async function forwardScan(port, body, presetName) {
   scanning = true;
   pendingPreset = presetName || '';
   try {
-    const res = await fetch(`http://127.0.0.1:${port}/api/v1/scan`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-      body: JSON.stringify(body),
-      signal: AbortSignal.timeout(SCAN_TIMEOUT_MS)
-    });
-    const text = await res.text();
+    const { status, text } = await postJson(port, '/api/v1/scan', body, SCAN_TIMEOUT_MS);
     let data;
     try { data = JSON.parse(text); } catch (e) { data = { message: text }; }
-    if (!res.ok) {
+    if (status < 200 || status > 299) {
       batchOpenUntil = 0;
-      const error = new Error((data && (data.message || data.error)) || `scanservjs: HTTP ${res.status}`);
+      const error = new Error((data && (data.message || data.error)) || `scanservjs: HTTP ${status}`);
       error.status = 502;
       throw error;
     }
@@ -328,7 +347,7 @@ function register(app, express, env) {
 
   trimHistory().catch(() => {});
   readJsonLines(HISTORY_FILE)
-    .then(entries => ha.start({ lastScan: entries[entries.length - 1] }))
+    .then(entries => ha.start(entries))
     .catch(() => ha.start());
 }
 

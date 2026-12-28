@@ -32,7 +32,8 @@ RUN curl -fsSL -o /tmp/bashio.tar.gz "https://github.com/hassio-addons/bashio/ar
     && ln -sf /usr/lib/bashio/bashio /usr/bin/bashio \
     && rm -rf /tmp/bashio /tmp/bashio.tar.gz
 
-RUN npm install -g @llamaindex/liteparse
+# Feste Version: gleicher Inhalt bei jedem Build
+RUN npm install -g @llamaindex/liteparse@2.26.0
 
 COPY config.local.js /etc/scanservjs/config.local.js
 COPY brother-skey /opt/scanservjs-brother-skey
