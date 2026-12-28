@@ -6,12 +6,17 @@
         {
             "slug": "scanservjs",
             "name": "scanservjs Scan Server",
-            "description": "Scanner Web-UI (SANE) – ohne KI"
+            "description": "Scanner Web-UI (SANE) mit Paperless-Weiterleitung, Schnellscan, Fax und Netzwerkdruckern – ohne KI"
         },
         {
             "slug": "scanservjs_ai",
             "name": "scanservjs + KI (Paperless-AI)",
-            "description": "Scanner Web-UI mit automatischer Claude-Dokumentenklassifikation"
+            "description": "Scanner Web-UI mit automatischer Dokumentenklassifikation (Claude oder Ollama)"
+        },
+        {
+            "slug": "scanservjs-rag",
+            "name": "scanservjs RAG Dokumentensuche",
+            "description": "Lokale KI-Dokumentensuche mit Ollama und ChromaDB"
         }
     ]
 }
