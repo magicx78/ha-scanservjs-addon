@@ -103,7 +103,7 @@ Mit `ha_integration` (Standard an) meldet das Add-on jeden Scan und jedes Fax al
 | Add-on | Version | Wofür |
 | :--- | :--- | :--- |
 | **scanservjs Scan Server** (`scanservjs`) | 1.11.0 | Das Haupt-Add-on, ohne KI. |
-| **scanservjs + KI (Paperless-AI)** (`scanservjs_ai`) | 2.7.3 | Scanner-Web-UI mit automatischer Klassifikation per Claude (Titel, Tags, Korrespondenten für Paperless-ngx). Eigener Stand, ohne die Fax-, Design- und Verlaufsfunktionen von 1.5.0 bis 1.9.0. |
+| **scanservjs + KI (Paperless-AI)** (`scanservjs_ai`) | 2.7.3 | Scanner-Web-UI mit automatischer Klassifikation per Claude oder lokal mit Ollama (Titel, Tags, Korrespondenten für Paperless-ngx). Eigener Stand, ohne die Funktionen, die das Haupt-Add-on seit 1.4.0 dazubekommen hat (Einzelblatt-Stapel, Fax, Design, Schnellscan, Verlauf, Drucker „HA-Scan“). |
 | **scanservjs RAG Dokumentensuche** (`scanservjs-rag`) | 1.0.26 | Lokale KI-Dokumentensuche mit Ollama und ChromaDB. |
 | **Paperless-AI** (Ordner `paperless-ai/`) | – | Kein Add-on, sondern ein Post-Consumption-Script für Paperless-ngx; siehe [`paperless-ai/README.md`](paperless-ai/README.md). |
 
@@ -121,7 +121,7 @@ Mit `ha_integration` (Standard an) meldet das Add-on jeden Scan und jedes Fax al
 [![Repository zu Home Assistant hinzufügen](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fmagicx78%2Fha-scanservjs-addon)
 [![Add-on in Home Assistant öffnen](https://my.home-assistant.io/badges/supervisor_addon.svg)](https://my.home-assistant.io/redirect/supervisor_addon/?addon=9ca70578_scanservjs&repository_url=https%3A%2F%2Fgithub.com%2Fmagicx78%2Fha-scanservjs-addon)
 
-1. Öffne den ersten Button oder füge `https://github.com/magicx78/ha-scanservjs-addon` unter **Einstellungen → Add-ons → Add-on-Store → Repositories** hinzu.
+1. Öffne den ersten Button oder füge `https://github.com/magicx78/ha-scanservjs-addon` unter **Einstellungen → Apps → App installieren → Menü (⋮) → Repositories** hinzu (vor Home Assistant 2026.2: **Einstellungen → Add-ons → Add-on-Store**).
 2. Öffne **scanservjs Scan Server** und klicke auf **Installieren**.
 3. Passe die Optionen an und starte das Add-on.
 4. Prüfe die Geräteerkennung über `/api/v1/context` und scanne einmal zur Probe.
@@ -172,7 +172,7 @@ Der Assistent soll jede Änderung vorher zeigen; Treiber-Lizenz (EULA), Passwör
 > [!NOTE]
 > **Aktiv in Entwicklung.** Das Haupt-Add-on steht bei Version 1.11.0, die Repository-Releases bei v2.7.0 (siehe [Änderungsprotokoll](CHANGELOG.md)).
 
-**Bereits umgesetzt:** Scan-Weboberfläche, Paperless-Weiterleitung ohne ZIP, Einzelblatt-Stapel, Brother-Gerätetasten, Fax senden, Fax empfangen, Fax als Netzwerkdrucker, der Drucker „HA-Scan“ (Drucken als Scan), das Design „IoT OWL“, Schnellscan mit Voreinstellungen, Scanvorschau an/aus, Verlauf für Scans und Faxe sowie Ereignisse und Sensoren in Home Assistant.
+**Bereits umgesetzt:** Scan-Weboberfläche, Paperless-Weiterleitung ohne ZIP, Einzelblatt-Stapel, Brother-Gerätetasten, Fax senden, Fax empfangen, Fax als Netzwerkdrucker, der Drucker „HA-Scan“ (Drucken als Scan), das Design „IoT OWL“, Schnellscan mit Voreinstellungen, Scanvorschau an/aus, Verlauf für Scans und Faxe sowie Ereignisse und Sensoren in Home Assistant. Jede Änderung und zusätzlich einmal täglich wird automatisch gegen die aktuelle Home-Assistant-Version geprüft (täglich auch gegen die Beta).
 
 **Bekannte Grenzen:**
 
