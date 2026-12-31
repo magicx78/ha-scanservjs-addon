@@ -1,6 +1,6 @@
 # scanservjs Scan Server – Dokumentation
 
-Stand: App-Version 1.13.1 (Home Assistant nennt Add-ons seit 2026.2 „Apps“). Alle Optionen stehen in `config.yaml`; hier sind sie nach Thema geordnet. Optionales ist standardmäßig aus; an sind nur Design, Verlauf und die Meldungen an Home Assistant.
+Stand: App-Version 1.13.2 (Home Assistant nennt Add-ons seit 2026.2 „Apps“). Alle Optionen stehen in `config.yaml`; hier sind sie nach Thema geordnet. Optionales ist standardmäßig aus; an sind nur Design, Verlauf und die Meldungen an Home Assistant.
 
 ## Erster Start
 

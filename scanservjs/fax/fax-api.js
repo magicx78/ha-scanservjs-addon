@@ -496,7 +496,7 @@ async function haNotification(service, data) {
 
 function notifyWaiting(item) {
   const slug = process.env.FAX_ADDON_SLUG || '';
-  const link = slug ? `[scanservjs öffnen](/hassio/ingress/${slug}), dann unten rechts „Fax“` : 'scanservjs öffnen, dann „Fax“';
+  const link = slug ? `[scanservjs öffnen](/app/${slug}), dann unten rechts „Fax“` : 'scanservjs öffnen, dann „Fax“';
   const until = new Date(item.expires).toLocaleString('de-DE', { timeZone: process.env.TZ || 'Europe/Berlin' });
   return haNotification('create', {
     notification_id: `scanservjs_fax_${item.id}`,

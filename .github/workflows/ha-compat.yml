@@ -77,6 +77,12 @@ jobs:
           docker run -d --name ha-core -p 8123:8123 -v "${RUNNER_TEMP}/ha:/config" "${IMAGE}"
       - name: Ereignisse, Sensoren, Benachrichtigung und Blueprint pruefen
         run: node .github/compat/core-test.js
+      # Die Fax-Benachrichtigungen verlinken auf /app/<slug>.
+      - name: Seitenadresse der Apps pruefen
+        run: |
+          docker exec ha-core grep -F 'async_register_built_in_panel(hass, "app")' \
+            /usr/src/homeassistant/homeassistant/components/hassio/__init__.py \
+            || { echo "::error::Panel /app fehlt, Links in ha-bridge.js und fax-api.js pruefen"; exit 1; }
       - name: Protokoll von Home Assistant
         if: failure()
         run: docker logs --tail 100 ha-core

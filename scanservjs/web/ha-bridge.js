@@ -74,9 +74,10 @@ function notify(id, title, message) {
   return call('POST', '/services/persistent_notification/create', { notification_id: id, title, message });
 }
 
+// Seitenadresse einer App in HA (seit 2026.2; /hassio/ingress/ gibt es nicht mehr).
 const ingressLink = () => {
   const slug = process.env.FAX_ADDON_SLUG || '';
-  return slug ? `/hassio/ingress/${slug}` : '';
+  return slug ? `/app/${slug}` : '';
 };
 
 // --- Scans -------------------------------------------------------------------
