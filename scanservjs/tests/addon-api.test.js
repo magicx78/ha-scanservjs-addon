@@ -95,6 +95,7 @@ test('Fax-Protokoll: neues Fax -> Ereignis, Sensor, Benachrichtigung; beim Start
   await bridge._pollFaxLog(true);
   assert.deepEqual(calls.map(c => c.path), ['/states/sensor.scanservjs_fax_empfangen']);
 
+  process.env.FAX_ADDON_SLUG = '1234abcd_scanservjs';
   calls.length = 0;
   fs.appendFileSync(log, `${JSON.stringify({ time: '2026-12-07T10:00:00Z', event: 'received', sender: 'Firma', number: '0521', pages: 3, file: 'fax_empfangen_neu.pdf' })}\n`);
   fs.appendFileSync(log, `${JSON.stringify({ time: '2026-12-07T10:05:00Z', event: 'sent', number: '0521', pages: 1, source: 'brief.pdf' })}\n`);
@@ -102,6 +103,7 @@ test('Fax-Protokoll: neues Fax -> Ereignis, Sensor, Benachrichtigung; beim Start
   const paths = calls.map(c => c.path);
   assert.ok(paths.includes('/events/scanservjs_fax_received'));
   assert.ok(paths.includes('/services/persistent_notification/create'));
+  assert.match(calls.find(c => c.path === '/services/persistent_notification/create').body.message, /\(\/app\/1234abcd_scanservjs\)/);
   assert.ok(paths.includes('/events/scanservjs_fax_sent'));
   assert.equal(calls.find(c => c.path === '/events/scanservjs_fax_received').body.pages, 3);
 });

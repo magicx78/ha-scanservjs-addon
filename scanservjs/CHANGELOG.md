@@ -1,5 +1,11 @@
 # Änderungsprotokoll
 
+## 1.13.2
+
+**Behoben**
+
+- Die Links „Verlauf öffnen“ und „scanservjs öffnen“ in den Fax-Benachrichtigungen führten in aktuellen Home-Assistant-Versionen ins Leere. Sie öffnen jetzt wieder die App (ab Home Assistant 2026.2).
+
 ## 1.13.1
 
 **Behoben**
